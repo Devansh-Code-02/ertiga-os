@@ -38,6 +38,18 @@ object MediaAndDriveScreens {
         }
         val mc = MapRadarCanvas(ctx).apply { update(p, s.gps.hasFix, s.gps.bearingDeg, s.gps.accuracyMeters) }
         mapCard.addView(mc, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (s.prefs.liveMapTilesEnabled) {
+            mapCard.addView(com.ertigaos.headunit.ui.OsmMapView(ctx).apply {
+                update(
+                    p = p,
+                    latitude = if (s.gps.hasFix) s.gps.latitude else s.prefs.homeCityLat,
+                    longitude = if (s.gps.hasFix) s.gps.longitude else s.prefs.homeCityLon,
+                    hasFix = s.gps.hasFix,
+                    bearing = s.gps.bearingDeg,
+                    online = s.wifi.hasInternet
+                )
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
 
         val gaugeBox = FrameLayout(ctx).apply {
             background = UiKit.roundedBg(p.cardBg, UiKit.dp(ctx, 20).toFloat(), p.cardBorder, 1)

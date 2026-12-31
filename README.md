@@ -1,9 +1,9 @@
-# ERtiga OS v3.0.0 Liquid Glass Universal — CarPlay-Inspired Android Head Unit Interface
+# ERtiga OS v3.1.0 Liquid Glass Pro — CarPlay-Inspired Android Head Unit Interface
 
-**ERtiga OS** brings an exact **iOS 26 Liquid Glass CarPlay** aesthetic to the **Maruti Suzuki Ertiga** and **virtually every aftermarket Android car display** — bundled offline with **12 HD `1920×1080` Liquid Glass & Ertiga Paint Wallpapers**, **8 Stereo Automotive WAV Chimes & Cabin Rain Loop**, and a **90-City Offline India Database**!
+**ERtiga OS** brings an exact **iOS 26 Liquid Glass CarPlay** dashboard with **live Carto Dark/Light street maps**, **Google Maps / Waze turn-by-turn notifications**, **incoming call glass banner**, **S-CNG vs Petrol calculator**, and **universal aftermarket head unit support** to the **Maruti Suzuki Ertiga**!
 
-### Direct Download (v3.0.0 Liquid Glass Universal — 23.5 MB)
-- **[Download ErtigaOS-v3.0.0-liquid-glass.apk](https://raw.githubusercontent.com/Devansh-Code-02/ertiga-os/main/dist/ErtigaOS-v3.0.0-liquid-glass.apk)** *(24,653,933 bytes, Android 7.0 – Android 14/15, API 24–34, signed v2/v3)*
+### Direct Download (v3.1.0 Liquid Glass Pro — 23.53 MB, v1 + v2 + v3 Signed)
+- **[Download ErtigaOS-v3.1.0-liquid-glass-pro.apk](https://raw.githubusercontent.com/Devansh-Code-02/ertiga-os/main/dist/ErtigaOS-v3.1.0-liquid-glass-pro.apk)** *(24,670,317 bytes, Android 7.0 – Android 14/15, API 24–34)*
 
 ---
 

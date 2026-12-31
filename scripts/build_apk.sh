@@ -17,7 +17,7 @@ PLATFORM_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
 GRADLE_LIB="/usr/share/gradle-8.8/lib"
 KOTLIN_STDLIB="$GRADLE_LIB/kotlin-stdlib-1.9.22.jar"
 
-OUT_APK="$DIST_DIR/ErtigaOS-v3.0.0-liquid-glass.apk"
+OUT_APK="$DIST_DIR/ErtigaOS-v3.1.0-liquid-glass-pro.apk"
 KEYSTORE="$ROOT_DIR/keystore/ertigaos-debug.jks"
 
 rm -rf "$BUILD_DIR"
@@ -86,6 +86,7 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 
 "$BUILD_TOOLS/apksigner" sign \
+  --min-sdk-version 21 \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
@@ -96,7 +97,7 @@ fi
   --out "$OUT_APK" \
   "$BUILD_DIR/aligned.apk"
 
-echo "Verifying APK signature..."
-"$BUILD_TOOLS/apksigner" verify --verbose "$OUT_APK" | head -n 8
+echo "Verifying APK signature (v1 + v2 + v3)..."
+"$BUILD_TOOLS/apksigner" verify --min-sdk-version 21 --verbose "$OUT_APK" | head -n 10
 ls -lh "$OUT_APK"
 echo "DONE: $OUT_APK"

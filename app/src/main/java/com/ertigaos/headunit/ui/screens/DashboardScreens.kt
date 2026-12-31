@@ -41,6 +41,7 @@ data class UiState(
     val obd: com.ertigaos.headunit.services.ObdSnapshot,
     val display: com.ertigaos.headunit.ui.DisplayProfile,
     val headUnit: com.ertigaos.headunit.services.HeadUnitInfo,
+    val navTurn: com.ertigaos.headunit.services.NavTurnInfo,
     val overspeedActive: Boolean,
     val activeScreen: String
 )
@@ -52,6 +53,9 @@ interface ScreenHost {
     fun launchCarPlayBridge()
     fun launchOemRadio()
     fun launchVoiceAssistant()
+    fun showQuickHud()
+    fun readCrashLog(): String
+    fun clearCrashLog()
     fun openSystemSettings(action: String)
     fun requestPermissionsNow()
     fun onPlayPause()
@@ -160,11 +164,26 @@ object DashboardScreens {
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         }
 
-        // Apple Maps-style lightweight backdrop
+        // Layer 1: crisp offline radar/grid fallback
         val mapCanvas = MapRadarCanvas(ctx).apply {
             update(p, s.gps.hasFix, s.gps.bearingDeg, s.gps.accuracyMeters)
         }
         frame.addView(mapCanvas, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // Layer 2: real Carto Dark Matter / Positron street map tiles (cached offline!)
+        if (s.prefs.liveMapTilesEnabled) {
+            val osm = com.ertigaos.headunit.ui.OsmMapView(ctx).apply {
+                update(
+                    p = p,
+                    latitude = if (s.gps.hasFix) s.gps.latitude else s.prefs.homeCityLat,
+                    longitude = if (s.gps.hasFix) s.gps.longitude else s.prefs.homeCityLon,
+                    hasFix = s.gps.hasFix,
+                    bearing = s.gps.bearingDeg,
+                    online = s.wifi.hasInternet
+                )
+            }
+            frame.addView(osm, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
 
         // Tapping map opens Google Maps
         val mapClickLayer = View(ctx).apply {
@@ -172,6 +191,14 @@ object DashboardScreens {
             setOnClickListener { host.launchGoogleMaps() }
         }
         frame.addView(mapClickLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // Compact floating Quick Brightness & Volume HUD Pill (top-left!)
+        val hudBtn = UiKit.iconCircleButton(ctx, R.drawable.ic_sliders, p.cardBg, p.textPrimary, p.isDark, 42) {
+            host.showQuickHud()
+        }
+        frame.addView(hudBtn, FrameLayout.LayoutParams(UiKit.sdp(ctx, 42f), UiKit.sdp(ctx, 42f), Gravity.TOP or Gravity.START).apply {
+            setMargins(UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 14f), 0, 0)
+        })
 
         // Exact Apple CarPlay White Speed Limit / Live Speed Sign (top-right corner!)
         val signNum = if (s.gps.speedKmh != null) {
@@ -197,16 +224,21 @@ object DashboardScreens {
             isClickable = true
             setOnClickListener { host.navigate("vehicle") }
         }
-        speedSign.addView(UiKit.text(ctx, if (s.gps.speedKmh != null) "SPEED" else "SPEED", 8f, if (s.overspeedActive) Color.WHITE else 0xFF111827.toInt(), bold = true))
+        speedSign.addView(UiKit.text(ctx, "SPEED", 8f, if (s.overspeedActive) Color.WHITE else 0xFF111827.toInt(), bold = true))
         speedSign.addView(UiKit.text(ctx, signLabel, 7.5f, if (s.overspeedActive) Color.WHITE else 0xFF374151.toInt(), bold = true))
         speedSign.addView(UiKit.text(ctx, signNum, 22f, if (s.overspeedActive) Color.WHITE else 0xFF111827.toInt(), bold = true, tabular = true))
         frame.addView(speedSign, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, UiKit.sdp(ctx, 16f), UiKit.sdp(ctx, 16f), 0)
+            setMargins(0, UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 14f), 0)
         })
 
         // Exact WWDC26 bottom translucent floating ETA / Trip / Clock glass pill bar
         val timeFmt = SimpleDateFormat(if (s.prefs.use24Hour) "HH:mm" else "h:mm", Locale.getDefault())
-        val nowStr = timeFmt.format(Date())
+        val nowStr = if (s.navTurn.active && s.navTurn.eta.isNotBlank()) s.navTurn.eta else timeFmt.format(Date())
+        val midStr = when {
+            s.navTurn.active -> "${s.navTurn.appName} Live"
+            s.gps.hasFix -> "GPS Live"
+            else -> s.prefs.homeCityName
+        }
         val tripStr = String.format(Locale.US, "%.1f km", s.gps.tripDistanceKm)
         val statusPill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -216,9 +248,9 @@ object DashboardScreens {
             isClickable = true
             setOnClickListener { host.navigate("nav") }
         }
-        statusPill.addView(UiKit.text(ctx, nowStr, 15f, p.textPrimary, bold = true, tabular = true))
+        statusPill.addView(UiKit.text(ctx, nowStr, 15f, p.textPrimary, bold = true, tabular = true, singleLine = true))
         statusPill.addView(UiKit.text(ctx, "   ·   ", 14f, p.textMuted, bold = true))
-        statusPill.addView(UiKit.text(ctx, if (s.gps.hasFix) "GPS Live" else "Tap for Maps", 14f, if (s.gps.hasFix) p.positive else p.textSecondary, bold = true, singleLine = true))
+        statusPill.addView(UiKit.text(ctx, midStr, 14f, if (s.gps.hasFix || s.navTurn.active) p.positive else p.textSecondary, bold = true, singleLine = true))
         statusPill.addView(UiKit.text(ctx, "   ·   ", 14f, p.textMuted, bold = true))
         statusPill.addView(UiKit.text(ctx, tripStr, 15f, p.textPrimary, bold = true, tabular = true))
         frame.addView(statusPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
@@ -233,9 +265,29 @@ object DashboardScreens {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val gap = UiKit.sdp(ctx, 12f)
 
-        // CARD 1 (Top): Light mode = 3 circular pastel quick buttons (Screenshot 1)
-        //               Dark mode  = Clean GPS / Weather banner (Screenshot 2)
-        val topCard = if (!p.isDark) {
+        // CARD 1 (Top): Active Turn-by-Turn from Google Maps/Waze ALWAYS wins (WWDC26 style!)
+        val topCard = if (s.navTurn.active) {
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = UiKit.ripple(UiKit.card(ctx, p, 26f), p.isDark)
+                setPadding(UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 14f))
+                isClickable = true
+                setOnClickListener { host.launchGoogleMaps() }
+                val icon = ImageView(ctx).apply {
+                    setImageResource(R.drawable.ic_nav)
+                    setColorFilter(p.accent)
+                    val sz = UiKit.sdp(ctx, 32f)
+                    layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = UiKit.sdp(ctx, 14f) }
+                }
+                val tCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                tCol.addView(UiKit.text(ctx, s.navTurn.instruction, 19f, p.textPrimary, bold = true, singleLine = true))
+                val sub = s.navTurn.road.ifBlank { "${s.navTurn.appName} turn-by-turn active" }
+                tCol.addView(UiKit.text(ctx, sub, 13f, p.textSecondary, singleLine = true).apply { setPadding(0, UiKit.sdp(ctx, 3f), 0, 0) })
+                addView(icon)
+                addView(tCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+        } else if (!p.isDark) {
             LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER

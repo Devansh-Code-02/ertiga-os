@@ -205,4 +205,25 @@ class PrefsManager(context: Context) {
     var homeCityLon: Double
         get() = java.lang.Double.longBitsToDouble(prefs.getLong("home_city_lon", java.lang.Double.doubleToRawLongBits(77.2090)))
         set(v) = prefs.edit().putLong("home_city_lon", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    // v3.1.0 Liquid Glass Pro: Live street tiles & Ertiga S-CNG / Petrol calculator
+    var liveMapTilesEnabled: Boolean
+        get() = prefs.getBoolean("live_map_tiles", true)
+        set(v) = prefs.edit().putBoolean("live_map_tiles", v).apply()
+
+    var petrolPriceRs: Float
+        get() = prefs.getFloat("petrol_rs", 104.0f)
+        set(v) = prefs.edit().putFloat("petrol_rs", v).apply()
+
+    var petrolKmpl: Float
+        get() = prefs.getFloat("petrol_kmpl", 16.5f)
+        set(v) = prefs.edit().putFloat("petrol_kmpl", v).apply()
+
+    var cngPriceRs: Float
+        get() = prefs.getFloat("cng_rs", 75.0f)
+        set(v) = prefs.edit().putFloat("cng_rs", v).apply()
+
+    var cngKmkg: Float
+        get() = prefs.getFloat("cng_kmkg", 26.0f)
+        set(v) = prefs.edit().putFloat("cng_kmkg", v).apply()
 }

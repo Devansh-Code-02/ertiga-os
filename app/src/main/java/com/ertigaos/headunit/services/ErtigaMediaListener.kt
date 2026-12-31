@@ -1,5 +1,6 @@
 package com.ertigaos.headunit.services
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
@@ -10,16 +11,41 @@ import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
+data class ExternalTrackInfo(
+    val packageName: String,
+    val title: String,
+    val artist: String,
+    val durationMs: Long,
+    val positionMs: Long,
+    val isPlaying: Boolean,
+    val albumArt: Bitmap?
+)
+
+data class NavTurnInfo(
+    val active: Boolean = false,
+    val appName: String = "",
+    val instruction: String = "",
+    val road: String = "",
+    val eta: String = ""
+)
+
+data class IncomingCallInfo(
+    val active: Boolean = false,
+    val caller: String = "Incoming Call"
+)
+
 /**
- * Optional NotificationListenerService that mirrors REAL active MediaSession metadata
- * from Bluetooth A2DP, Spotify, YouTube Music, Wynk, etc. when the user grants Notification Access.
+ * Optional NotificationListenerService mirroring:
+ *   1. Real active MediaSession metadata (Spotify, YouTube Music, Bluetooth A2DP)
+ *   2. Real active Turn-by-Turn Navigation from Google Maps / Waze notifications
+ *   3. Real Incoming Call notifications (CarPlay-style glass banner)
  */
 class ErtigaMediaListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
-        pollActiveSession()
+        pollAll()
     }
 
     override fun onListenerDisconnected() {
@@ -28,11 +54,16 @@ class ErtigaMediaListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        pollActiveSession()
+        pollAll()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        pollAll()
+    }
+
+    fun pollAll() {
         pollActiveSession()
+        pollNavigationAndCalls()
     }
 
     fun pollActiveSession() {
@@ -42,13 +73,52 @@ class ErtigaMediaListener : NotificationListenerService() {
             val sessions = mgr.getActiveSessions(comp)
             val best = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
                 ?: sessions.firstOrNull()
-            if (best != null) {
-                emitFromController(best)
-            } else {
-                onExternalUpdate?.invoke(null)
+            if (best != null) emitFromController(best)
+            else onExternalUpdate?.invoke(null)
+        } catch (_: Throwable) {}
+    }
+
+    private fun pollNavigationAndCalls() {
+        try {
+            val list = activeNotifications ?: emptyArray()
+            var navInfo: NavTurnInfo? = null
+            var callInfo: IncomingCallInfo? = null
+
+            for (sbn in list) {
+                val pkg = sbn.packageName ?: continue
+                val n = sbn.notification ?: continue
+                val extras = n.extras ?: continue
+                val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+                val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+                val sub = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+
+                if (navInfo == null && (pkg == "com.google.android.apps.maps" || pkg == "com.waze" || pkg == "com.mmi.maps")) {
+                    if (sbn.isOngoing && (title.isNotBlank() || text.isNotBlank())) {
+                        navInfo = NavTurnInfo(
+                            active = true,
+                            appName = when (pkg) {
+                                "com.waze" -> "Waze"
+                                "com.mmi.maps" -> "Mappls"
+                                else -> "Maps"
+                            },
+                            instruction = title.ifBlank { text },
+                            road = if (title.isNotBlank()) text else "",
+                            eta = sub
+                        )
+                    }
+                }
+
+                if (callInfo == null && n.category == Notification.CATEGORY_CALL && sbn.isOngoing) {
+                    callInfo = IncomingCallInfo(
+                        active = true,
+                        caller = title.ifBlank { "Incoming Call" }
+                    )
+                }
             }
-        } catch (_: Throwable) {
-        }
+
+            onNavTurnUpdate?.invoke(navInfo ?: NavTurnInfo())
+            onCallUpdate?.invoke(callInfo ?: IncomingCallInfo())
+        } catch (_: Throwable) {}
     }
 
     private fun emitFromController(ctrl: SysMediaController) {
@@ -67,30 +137,14 @@ class ErtigaMediaListener : NotificationListenerService() {
         val pos = st?.position ?: 0L
         val playing = st?.state == PlaybackState.STATE_PLAYING
         onExternalUpdate?.invoke(
-            ExternalTrackInfo(
-                packageName = ctrl.packageName,
-                title = title,
-                artist = artist,
-                durationMs = dur.coerceAtLeast(0L),
-                positionMs = pos.coerceAtLeast(0L),
-                isPlaying = playing,
-                albumArt = art
-            )
+            ExternalTrackInfo(ctrl.packageName, title, artist, dur.coerceAtLeast(0L), pos.coerceAtLeast(0L), playing, art)
         )
     }
 
     companion object {
         @Volatile var instance: ErtigaMediaListener? = null
         @Volatile var onExternalUpdate: ((ExternalTrackInfo?) -> Unit)? = null
+        @Volatile var onNavTurnUpdate: ((NavTurnInfo) -> Unit)? = null
+        @Volatile var onCallUpdate: ((IncomingCallInfo) -> Unit)? = null
     }
 }
-
-data class ExternalTrackInfo(
-    val packageName: String,
-    val title: String,
-    val artist: String,
-    val durationMs: Long,
-    val positionMs: Long,
-    val isPlaying: Boolean,
-    val albumArt: Bitmap?
-)

@@ -368,6 +368,29 @@ object ExtraScreens {
         tScroll.addView(tList)
         right.addView(tScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
+        // Ertiga S-CNG vs Petrol Live Cost & Savings Calculator
+        val distKm = s.gps.tripDistanceKm.coerceAtLeast(10f)
+        val pCost = (distKm / s.prefs.petrolKmpl.coerceAtLeast(1f)) * s.prefs.petrolPriceRs
+        val cCost = (distKm / s.prefs.cngKmkg.coerceAtLeast(1f)) * s.prefs.cngPriceRs
+        val saved = (pCost - cCost).coerceAtLeast(0f)
+        val calcBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiKit.roundedBg(p.accentSoft, UiKit.sdp(ctx, 14f).toFloat())
+            setPadding(UiKit.sdp(ctx, 12f), UiKit.sdp(ctx, 9f), UiKit.sdp(ctx, 12f), UiKit.sdp(ctx, 9f))
+            isClickable = true
+            setOnClickListener {
+                promptEdit(ctx, "CNG Price (₹/kg) — Petrol: ₹${s.prefs.petrolPriceRs.toInt()}/L", s.prefs.cngPriceRs.toString()) { v ->
+                    v.toFloatOrNull()?.let { s.prefs.cngPriceRs = it.coerceIn(20f, 300f); host.navigate("utilities") }
+                }
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = UiKit.sdp(ctx, 8f) }
+        }
+        val distLbl = if (s.gps.tripDistanceKm >= 0.5f) String.format(Locale.US, "%.1f km trip", s.gps.tripDistanceKm) else "10 km sample"
+        calcBox.addView(UiKit.text(ctx, "S-CNG vs PETROL ($distLbl)", 10f, p.accent, bold = true))
+        calcBox.addView(UiKit.text(ctx, String.format(Locale.US, "Petrol ₹%.0f  ·  CNG ₹%.0f  ·  Save ₹%.0f", pCost, cCost, saved), 12.5f, p.textPrimary, bold = true))
+        calcBox.addView(UiKit.text(ctx, String.format(Locale.US, "Tap to edit ₹/kg (%.0f km/kg · %.1f km/L)", s.prefs.cngKmkg, s.prefs.petrolKmpl), 10f, p.textSecondary))
+        right.addView(calcBox)
+
         if (s.display.isPortrait) {
             row.addView(left, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.56f).apply { bottomMargin = gap })
             row.addView(right, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.44f))

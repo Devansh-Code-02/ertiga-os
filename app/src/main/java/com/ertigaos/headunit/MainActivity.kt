@@ -97,6 +97,7 @@ class MainActivity : Activity(), ScreenHost {
     private lateinit var contentFrame: FrameLayout
     private lateinit var bottomBar: BottomBarView
     private lateinit var nightDimOverlay: View
+    private lateinit var callBannerView: LinearLayout
 
     private val handler = Handler(Looper.getMainLooper())
     private var activeScreen = "home"
@@ -106,6 +107,8 @@ class MainActivity : Activity(), ScreenHost {
     private var mediaState = PlaybackSnapshot()
     private var weatherState = WeatherSnapshot()
     private var obdState = ObdSnapshot()
+    private var navTurnState = com.ertigaos.headunit.services.NavTurnInfo()
+    private var callDismissed = false
     private var lastWeatherAttemptMs = 0L
     private var lastOverspeedChimeMs = 0L
     private var lastDayNightCheckMs = 0L
@@ -229,6 +232,17 @@ class MainActivity : Activity(), ScreenHost {
                 }
             }
         }
+        com.ertigaos.headunit.services.ErtigaMediaListener.onNavTurnUpdate = { info ->
+            handler.post {
+                navTurnState = info
+                if (activeScreen == "home" || activeScreen == "nav") {
+                    renderScreen(animate = false)
+                }
+            }
+        }
+        com.ertigaos.headunit.services.ErtigaMediaListener.onCallUpdate = { info ->
+            handler.post { updateIncomingCallBanner(info) }
+        }
 
         buildShell()
         applyWindowBrightness(prefs.windowBrightness)
@@ -317,6 +331,17 @@ class MainActivity : Activity(), ScreenHost {
             isFocusable = false
         }
         rootFrame.addView(nightDimOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // Floating Liquid Glass Incoming Call Banner (shown only when a call notification arrives)
+        callBannerView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(UiKit.sdp(this@MainActivity, 16f), UiKit.sdp(this@MainActivity, 10f), UiKit.sdp(this@MainActivity, 12f), UiKit.sdp(this@MainActivity, 10f))
+        }
+        rootFrame.addView(callBannerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = UiKit.sdp(this@MainActivity, 14f)
+        })
 
         setContentView(rootFrame)
     }
@@ -453,6 +478,7 @@ class MainActivity : Activity(), ScreenHost {
             obd = obdState,
             display = displayProfile,
             headUnit = headUnitInfo,
+            navTurn = navTurnState,
             overspeedActive = overspeedActive,
             activeScreen = activeScreen
         )
@@ -512,6 +538,8 @@ class MainActivity : Activity(), ScreenHost {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        com.ertigaos.headunit.services.ErtigaMediaListener.onNavTurnUpdate = null
+        com.ertigaos.headunit.services.ErtigaMediaListener.onCallUpdate = null
         musicCtrl.release()
         weatherFetcher.shutdown()
         photoLoader.shutdown()
@@ -971,4 +999,84 @@ class MainActivity : Activity(), ScreenHost {
     }
 
     override fun disconnectObd() = obdManager.disconnect()
+
+    override fun showQuickHud() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = UiKit.sdp(this@MainActivity, 18f)
+            setPadding(pad, pad, pad, pad)
+        }
+        box.addView(UiKit.text(this, "Brightness (${(prefs.windowBrightness * 100).toInt()}%)", 13f, palette.textPrimary, bold = true))
+        box.addView(android.widget.SeekBar(this).apply {
+            max = 85
+            progress = ((prefs.windowBrightness - 0.15f) * 100f).toInt().coerceIn(0, 85)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, v: Int, fromUser: Boolean) {
+                    if (fromUser) onBrightnessChanged(0.15f + v / 100f)
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        })
+        box.addView(UiKit.text(this, "Media Volume (${audioHelper.mediaVolume()} / ${audioHelper.mediaMax()})", 13f, palette.textPrimary, bold = true).apply {
+            setPadding(0, UiKit.sdp(this@MainActivity, 14f), 0, 0)
+        })
+        box.addView(android.widget.SeekBar(this).apply {
+            max = audioHelper.mediaMax()
+            progress = audioHelper.mediaVolume()
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, v: Int, fromUser: Boolean) {
+                    if (fromUser) audioHelper.setMediaVolume(v)
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        })
+        AlertDialog.Builder(this)
+            .setTitle("Quick Controls")
+            .setView(box)
+            .setPositiveButton("Done", null)
+            .setNeutralButton("Full Settings") { _, _ -> navigate("settings") }
+            .show()
+    }
+
+    override fun readCrashLog(): String {
+        val f = File(filesDir, "last_crash.txt")
+        return if (f.exists() && f.length() > 0L) f.readText().take(2500) else "No crashes recorded — ERtiga OS is running cleanly."
+    }
+
+    override fun clearCrashLog() {
+        runCatching { File(filesDir, "last_crash.txt").delete() }
+        showToast("Crash log cleared")
+    }
+
+    private fun updateIncomingCallBanner(info: com.ertigaos.headunit.services.IncomingCallInfo) {
+        if (!info.active) {
+            callDismissed = false
+            callBannerView.visibility = View.GONE
+            return
+        }
+        if (callDismissed) return
+        callBannerView.removeAllViews()
+        callBannerView.background = UiKit.card(this, palette, 24f, alt = true)
+        callBannerView.addView(UiKit.squircleIcon(this, R.drawable.ic_phone, 0xFF32D74B.toInt(), 0xFF1F9D38.toInt(), 36, 0.24f).apply {
+            layoutParams = LinearLayout.LayoutParams(UiKit.sdp(this@MainActivity, 36f), UiKit.sdp(this@MainActivity, 36f)).apply {
+                marginEnd = UiKit.sdp(this@MainActivity, 12f)
+            }
+        })
+        val tc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tc.addView(UiKit.text(this, info.caller, 14f, palette.textPrimary, bold = true, singleLine = true))
+        tc.addView(UiKit.text(this, "Incoming Call", 11f, palette.positive, bold = true))
+        callBannerView.addView(tc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = UiKit.sdp(this@MainActivity, 14f)
+        })
+        callBannerView.addView(UiKit.pillButton(this, "Open", null, palette.accent, Color.WHITE, true, 32) {
+            openDialer()
+        }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiKit.sdp(this@MainActivity, 32f)).apply { marginEnd = UiKit.sdp(this@MainActivity, 6f) } })
+        callBannerView.addView(UiKit.pillButton(this, "Hide", null, palette.chipBg, palette.textPrimary, palette.isDark, 32) {
+            callDismissed = true
+            callBannerView.visibility = View.GONE
+        })
+        callBannerView.visibility = View.VISIBLE
+    }
 }

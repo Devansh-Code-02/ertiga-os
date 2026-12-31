@@ -46,9 +46,14 @@ object GalleryAndSettingsScreens {
         current.addView(UiKit.text(ctx, if (w.available) w.condition else "No Weather Data", 17f, p.textSecondary, bold = true))
         if (w.available) {
             current.addView(UiKit.text(ctx, "Feels ${w.feelsLikeC}°C · Humidity ${w.humidityPct}% · Wind ${w.windKmh} km/h", 12f, p.textMuted).apply {
-                setPadding(0, UiKit.dp(ctx, 6), 0, UiKit.dp(ctx, 14))
+                setPadding(0, UiKit.sdp(ctx, 6f), 0, UiKit.sdp(ctx, 4f))
             })
         }
+        val sunLat = if (s.gps.hasFix) s.gps.latitude else s.prefs.homeCityLat
+        val sunLon = if (s.gps.hasFix) s.gps.longitude else s.prefs.homeCityLon
+        current.addView(UiKit.text(ctx, com.ertigaos.headunit.services.DayNightHelper.sunriseSunsetText(sunLat, sunLon), 11.5f, p.accent, bold = true).apply {
+            setPadding(0, 0, 0, UiKit.sdp(ctx, 12f))
+        })
         val btnRowW = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         btnRowW.addView(UiKit.pillButton(ctx, "Refresh Now", R.drawable.ic_refresh, p.accent, Color.WHITE, true, 42) {
             host.onRefreshWeather()
@@ -564,8 +569,11 @@ object GalleryAndSettingsScreens {
                 detail.addView(actionBtn(ctx, p, "Clear Cached Photos") { host.onClearPhotoCache() })
             }
             "gps" -> {
-                detail.addView(secTitle(ctx, p, "GPS & Overspeed Alert"))
+                detail.addView(secTitle(ctx, p, "GPS, Live Map & Overspeed"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "GPS Status", s.gps.statusText))
+                detail.addView(toggleRow(ctx, p, "Live Street Map Tiles (Carto Dark/Light)", if (s.prefs.liveMapTilesEnabled) "Enabled" else "Grid Only") {
+                    s.prefs.liveMapTilesEnabled = !s.prefs.liveMapTilesEnabled; host.navigate("settings")
+                })
                 detail.addView(UiKit.text(ctx, "Overspeed Chime (real GPS speed)", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 10f), 0, UiKit.sdp(ctx, 6f)) })
                 val osRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 listOf(0 to "Off", 80 to "80 km/h", 100 to "100 km/h", 120 to "120 km/h").forEach { (kmh, lbl) ->
@@ -627,13 +635,21 @@ object GalleryAndSettingsScreens {
             }
             "about" -> {
                 detail.addView(secTitle(ctx, p, "About ERtiga OS"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "3.0.0 Liquid Glass Universal (API 24–34+)"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "3.1.0 Liquid Glass Pro (API 24–34+)"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Bundled Pack", "12 HD Wallpapers · 8 WAV Chimes · 90 Cities"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Detected Platform", s.headUnit.platform))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Display Profile", s.display.label))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Memory", host.getSystemMemoryInfo()))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Runtime", "Native Kotlin + Zero Bloat"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Photo Credits", "Wikimedia Commons (CC / PD)"))
+                detail.addView(actionBtn(ctx, p, "View Diagnostics / Last Crash Log") {
+                    android.app.AlertDialog.Builder(ctx)
+                        .setTitle("ERtiga OS Crash Log")
+                        .setMessage(host.readCrashLog())
+                        .setPositiveButton("Close", null)
+                        .setNegativeButton("Clear Log") { _, _ -> host.clearCrashLog() }
+                        .show()
+                })
                 detail.addView(UiKit.text(ctx, "Universal aftermarket Apple CarPlay-inspired interface built for the Maruti Suzuki Ertiga. Compatible with TS7/TS10/TS18, FYT/SYU, MTK 8227L/AC8257, Rockchip PX3/PX5/PX6, Allwinner, Qualcomm & Tesla portrait displays.", 11.5f, p.textMuted).apply {
                     setPadding(0, UiKit.sdp(ctx, 12f), 0, 0)
                 })
