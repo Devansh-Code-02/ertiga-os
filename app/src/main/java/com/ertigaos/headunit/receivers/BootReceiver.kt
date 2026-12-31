@@ -7,15 +7,17 @@ import com.ertigaos.headunit.MainActivity
 import com.ertigaos.headunit.data.PrefsManager
 
 /**
- * Optional boot receiver for TS7 aftermarket head units.
+ * Universal boot receiver across aftermarket Android car head unit vendors.
  * Only launches ERtiga OS if the user explicitly enabled Auto-Start in Settings.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
             action == "android.intent.action.QUICKBOOT_POWERON" ||
-            action == "com.htc.intent.action.QUICKBOOT_POWERON"
+            action == "com.htc.intent.action.QUICKBOOT_POWERON" ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             val prefs = PrefsManager(context)
             if (prefs.autoStartOnBoot) {
@@ -25,8 +27,6 @@ class BootReceiver : BroadcastReceiver() {
                     }
                     context.startActivity(launch)
                 } catch (_: Throwable) {
-                    // Android 10 background activity restrictions may block on some OEM builds.
-                    // Setting ERtiga OS as the system HOME launcher is the most reliable alternative.
                 }
             }
         }

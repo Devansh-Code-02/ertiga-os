@@ -17,7 +17,7 @@ PLATFORM_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
 GRADLE_LIB="/usr/share/gradle-8.8/lib"
 KOTLIN_STDLIB="$GRADLE_LIB/kotlin-stdlib-1.9.22.jar"
 
-OUT_APK="$DIST_DIR/ErtigaOS-v1.0.0-android10.apk"
+OUT_APK="$DIST_DIR/ErtigaOS-v2.0.0-universal.apk"
 KEYSTORE="$ROOT_DIR/keystore/ertigaos-debug.jks"
 
 rm -rf "$BUILD_DIR"
@@ -60,9 +60,9 @@ java -cp "$GRADLE_LIB/*:$GRADLE_LIB/plugins/*" \
   -d "$BUILD_DIR/classes" \
   $KT_FILES
 
-echo "[5/7] Converting bytecode + kotlin-stdlib to classes.dex with d8..."
+echo "[5/7] Converting bytecode + kotlin-stdlib to classes.dex with d8 (min-api 24)..."
 "$BUILD_TOOLS/d8" \
-  --min-api 26 \
+  --min-api 24 \
   --lib "$PLATFORM_JAR" \
   --output "$BUILD_DIR/dex" \
   $(find "$BUILD_DIR/classes" -name "*.class") \

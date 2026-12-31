@@ -392,7 +392,7 @@ object MediaAndDriveScreens {
         })
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         row.addView(UiKit.pillButton(ctx, "Launch OEM Radio", R.drawable.ic_radio, p.accent, Color.WHITE, true, 46) {
-            host.launchPackageOrFallback("com.syu.radio", "Factory Radio")
+            host.launchOemRadio()
         }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiKit.dp(ctx, 46)).apply { marginEnd = UiKit.dp(ctx, 10) } })
         row.addView(UiKit.pillButton(ctx, "All Apps", R.drawable.ic_apps, p.chipBg, p.textPrimary, p.isDark, 46) {
             host.navigate("all_apps")
@@ -464,9 +464,17 @@ object MediaAndDriveScreens {
         right.addView(UiKit.text(ctx, "SELECTED VEHICLE", 11f, p.accent, bold = true))
         right.addView(infoLine(ctx, p, "Generation", "${gen.label} (${gen.yearRange})"))
         right.addView(infoLine(ctx, p, "Variant / Colour", "${s.prefs.selectedVariant} · ${col.name}"))
-        right.addView(UiKit.text(ctx, "Honest Hardware Note: Live RPM, coolant temp, and ECU fuel data require a compatible Bluetooth OBD-II (ELM327) adapter and are never faked here.", 11f, p.textMuted).apply {
-            setPadding(0, UiKit.dp(ctx, 8), 0, 0)
+        right.addView(UiKit.text(ctx, if (s.obd.connected) "OBD-II Live: ${s.obd.rpm ?: "--"} RPM · ${s.obd.coolantC ?: "--"}°C · ${s.obd.batteryVoltage ?: "--"}" else "Connect an ELM327 Bluetooth adapter for real RPM, coolant temp, load, throttle & fuel level.", 11f, if (s.obd.connected) p.positive else p.textMuted).apply {
+            setPadding(0, UiKit.sdp(ctx, 8f), 0, UiKit.sdp(ctx, 10f))
         })
+        val qRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        qRow.addView(UiKit.pillButton(ctx, "OBD-II Live", R.drawable.ic_obd, p.accent, Color.WHITE, true, 38) {
+            host.navigate("obd")
+        }, LinearLayout.LayoutParams(0, UiKit.sdp(ctx, 38f), 1f).apply { marginEnd = UiKit.sdp(ctx, 8f) })
+        qRow.addView(UiKit.pillButton(ctx, "Park & Service", R.drawable.ic_pin, p.chipBg, p.textPrimary, p.isDark, 38) {
+            host.navigate("utilities")
+        }, LinearLayout.LayoutParams(0, UiKit.sdp(ctx, 38f), 1f))
+        right.addView(qRow)
         row.addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.52f))
         wrap.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         return wrap

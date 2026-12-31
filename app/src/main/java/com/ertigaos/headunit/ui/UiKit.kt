@@ -16,8 +16,8 @@ import android.widget.TextView
 import com.ertigaos.headunit.theme.CarPlayPalette
 
 /**
- * Apple CarPlay-inspired lightweight native UI primitives.
- * Uses pure Android Framework drawables for fast startup & low RAM on TS7 2GB/3GB units.
+ * Apple CarPlay-inspired lightweight native UI primitives scaled dynamically
+ * via DisplayAdapter for EVERY aftermarket Android car display.
  */
 object UiKit {
 
@@ -25,6 +25,11 @@ object UiKit {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, ctx.resources.displayMetrics).toInt()
 
     fun dp(ctx: Context, value: Int): Int = dp(ctx, value.toFloat())
+
+    fun sdp(ctx: Context, value: Float): Int {
+        val scale = DisplayAdapter.measure(ctx).scale
+        return dp(ctx, value * scale)
+    }
 
     fun roundedBg(
         fillColor: Int,
@@ -63,7 +68,7 @@ object UiKit {
     fun card(ctx: Context, p: CarPlayPalette, radiusDp: Float = 22f, alt: Boolean = false): GradientDrawable =
         roundedBg(
             fillColor = if (alt) p.cardBgAlt else p.cardBg,
-            radiusPx = dp(ctx, radiusDp).toFloat(),
+            radiusPx = sdp(ctx, radiusDp).toFloat(),
             strokeColor = p.cardBorder,
             strokeWidthPx = dp(ctx, 1f).coerceAtLeast(1)
         )
@@ -77,8 +82,9 @@ object UiKit {
         tabular: Boolean = false,
         singleLine: Boolean = false
     ): TextView = TextView(ctx).apply {
+        val scale = DisplayAdapter.measure(ctx).scale
         text = value
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, (sizeSp * scale).coerceAtLeast(9.5f))
         setTextColor(color)
         typeface = Typeface.create(
             if (bold) "sans-serif-medium" else "sans-serif",
@@ -92,7 +98,6 @@ object UiKit {
         includeFontPadding = false
     }
 
-    /** Crisp Apple CarPlay-style squircle app icon with gradient background & centered vector glyph. */
     fun squircleIcon(
         ctx: Context,
         iconRes: Int,
@@ -102,7 +107,7 @@ object UiKit {
         iconInsetRatio: Float = 0.24f,
         glyphTint: Int = Color.WHITE
     ): FrameLayout {
-        val px = dp(ctx, sizeDp)
+        val px = sdp(ctx, sizeDp.toFloat())
         val radius = px * 0.24f
         val box = FrameLayout(ctx).apply {
             background = ripple(
@@ -133,11 +138,11 @@ object UiKit {
         heightDp: Int = 44,
         onClick: () -> Unit
     ): LinearLayout {
-        val h = dp(ctx, heightDp)
+        val h = sdp(ctx, heightDp.toFloat()).coerceAtLeast(dp(ctx, 28))
         val btn = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(ctx, 14), 0, dp(ctx, 16), 0)
+            setPadding(sdp(ctx, 13f), 0, sdp(ctx, 15f), 0)
             background = ripple(roundedBg(bgColor, h / 2f, if (isDark) 0x1FFFFFFF else 0x14000000, 1), isDark)
             isClickable = true
             isFocusable = true
@@ -147,15 +152,14 @@ object UiKit {
             val iv = ImageView(ctx).apply {
                 setImageResource(iconRes)
                 setColorFilter(fgColor)
-                val sz = dp(ctx, 18)
+                val sz = sdp(ctx, 17f)
                 layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
-                    marginEnd = dp(ctx, 7)
+                    marginEnd = sdp(ctx, 6f)
                 }
             }
             btn.addView(iv)
         }
-        val tv = text(ctx, label, 13.5f, fgColor, bold = true, singleLine = true)
-        btn.addView(tv)
+        btn.addView(text(ctx, label, 13f, fgColor, bold = true, singleLine = true))
         return btn
     }
 
@@ -168,7 +172,7 @@ object UiKit {
         sizeDp: Int = 46,
         onClick: () -> Unit
     ): FrameLayout {
-        val px = dp(ctx, sizeDp)
+        val px = sdp(ctx, sizeDp.toFloat()).coerceAtLeast(dp(ctx, 28))
         val fl = FrameLayout(ctx).apply {
             background = ripple(roundedBg(bgColor, px / 2f), isDark)
             isClickable = true
@@ -186,7 +190,7 @@ object UiKit {
     }
 
     fun statusDot(ctx: Context, color: Int, sizeDp: Int = 8): View = View(ctx).apply {
-        val px = dp(ctx, sizeDp)
+        val px = sdp(ctx, sizeDp.toFloat()).coerceAtLeast(dp(ctx, 4))
         layoutParams = LinearLayout.LayoutParams(px, px)
         background = roundedBg(color, px / 2f)
     }

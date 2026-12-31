@@ -2,15 +2,19 @@ package com.ertigaos.headunit
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +22,7 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -27,12 +32,18 @@ import android.widget.Toast
 import com.ertigaos.headunit.data.ErtigaCatalog
 import com.ertigaos.headunit.data.ErtigaPhotoCatalog
 import com.ertigaos.headunit.data.PrefsManager
+import com.ertigaos.headunit.services.AudioManagerHelper
 import com.ertigaos.headunit.services.BluetoothMonitor
 import com.ertigaos.headunit.services.BluetoothSnapshot
 import com.ertigaos.headunit.services.ErtigaMusicController
 import com.ertigaos.headunit.services.GpsSnapshot
+import com.ertigaos.headunit.services.HeadUnitDetector
+import com.ertigaos.headunit.services.HeadUnitInfo
 import com.ertigaos.headunit.services.LocalTrack
 import com.ertigaos.headunit.services.LocationTracker
+import com.ertigaos.headunit.services.ObdManager
+import com.ertigaos.headunit.services.ObdSnapshot
+import com.ertigaos.headunit.services.OemCategory
 import com.ertigaos.headunit.services.PhotoLoader
 import com.ertigaos.headunit.services.PlaybackSnapshot
 import com.ertigaos.headunit.services.WeatherFetcher
@@ -43,13 +54,18 @@ import com.ertigaos.headunit.theme.CarPlayPalette
 import com.ertigaos.headunit.theme.ThemeEngine
 import com.ertigaos.headunit.ui.BottomBarView
 import com.ertigaos.headunit.ui.CarPlayDockView
+import com.ertigaos.headunit.ui.DisplayAdapter
+import com.ertigaos.headunit.ui.DisplayProfile
 import com.ertigaos.headunit.ui.UiKit
 import com.ertigaos.headunit.ui.screens.AppEntry
 import com.ertigaos.headunit.ui.screens.DashboardScreens
+import com.ertigaos.headunit.ui.screens.ExtraScreens
 import com.ertigaos.headunit.ui.screens.GalleryAndSettingsScreens
 import com.ertigaos.headunit.ui.screens.MediaAndDriveScreens
 import com.ertigaos.headunit.ui.screens.ScreenHost
 import com.ertigaos.headunit.ui.screens.UiState
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -60,21 +76,26 @@ class MainActivity : Activity(), ScreenHost {
 
     private lateinit var prefs: PrefsManager
     private lateinit var palette: CarPlayPalette
+    private lateinit var displayProfile: DisplayProfile
+    private lateinit var headUnitInfo: HeadUnitInfo
     private lateinit var locationTracker: LocationTracker
     private lateinit var btMonitor: BluetoothMonitor
     private lateinit var wifiMonitor: WifiMonitor
     private lateinit var musicCtrl: ErtigaMusicController
     private lateinit var weatherFetcher: WeatherFetcher
     private lateinit var photoLoader: PhotoLoader
+    private lateinit var audioHelper: AudioManagerHelper
+    private lateinit var obdManager: ObdManager
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var bgImageView: ImageView
     private lateinit var bgScrimView: View
-    private lateinit var shellRow: LinearLayout
+    private lateinit var shellBox: LinearLayout
     private lateinit var dockView: CarPlayDockView
     private lateinit var mainCol: LinearLayout
     private lateinit var contentFrame: FrameLayout
     private lateinit var bottomBar: BottomBarView
+    private lateinit var nightDimOverlay: View
 
     private val handler = Handler(Looper.getMainLooper())
     private var activeScreen = "home"
@@ -83,7 +104,11 @@ class MainActivity : Activity(), ScreenHost {
     private var wifiState = WifiSnapshot()
     private var mediaState = PlaybackSnapshot()
     private var weatherState = WeatherSnapshot()
+    private var obdState = ObdSnapshot()
     private var lastWeatherAttemptMs = 0L
+    private var lastOverspeedChimeMs = 0L
+    private var lastDayNightCheckMs = 0L
+    private var overspeedActive = false
     private var batterySummary = "Not reported"
     private var cachedInstalledApps: List<AppEntry>? = null
 
@@ -96,7 +121,7 @@ class MainActivity : Activity(), ScreenHost {
             val parts = mutableListOf<String>()
             if (mv > 500) parts.add(String.format(Locale.US, "%.2f V", mv / 1000f))
             if (lvl in 0..100) parts.add("$lvl%")
-            if (temp > -50 && temp < 1200) parts.add("${temp / 10}°C")
+            if (temp in -49..1199) parts.add("${temp / 10}°C")
             batterySummary = if (parts.isNotEmpty()) parts.joinToString(" · ") else "Not reported by MCU"
         }
     }
@@ -105,12 +130,21 @@ class MainActivity : Activity(), ScreenHost {
         override fun run() {
             musicCtrl.tickProgress()
             updateChrome()
-            // Re-render live clock/home/nav/vehicle every second only when active, avoiding layout churn on settings
             if (activeScreen == "clock") {
                 renderScreen(animate = false)
             }
-            // Auto-refresh weather when online every 30 min
-            if (wifiState.hasInternet && (System.currentTimeMillis() - lastWeatherAttemptMs) > 1_800_000L) {
+            val nowMs = System.currentTimeMillis()
+            if (prefs.autoDayNight && (nowMs - lastDayNightCheckMs) > 60_000L) {
+                lastDayNightCheckMs = nowMs
+                val updated = ThemeEngine.resolve(prefs, if (gpsState.hasFix) gpsState.latitude else null, if (gpsState.hasFix) gpsState.longitude else null)
+                if (updated.id != palette.id) {
+                    palette = updated
+                    refreshBackground()
+                    updateChrome()
+                    renderScreen(animate = false)
+                }
+            }
+            if (wifiState.hasInternet && (nowMs - lastWeatherAttemptMs) > 1_800_000L) {
                 onRefreshWeather()
             }
             handler.postDelayed(this, 1000L)
@@ -119,18 +153,38 @@ class MainActivity : Activity(), ScreenHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashLogger()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         prefs = PrefsManager(this)
+        applyOrientationPreference()
+        DisplayAdapter.userScaleOverride = prefs.uiScaleOverride
+        displayProfile = DisplayAdapter.measure(this)
+        headUnitInfo = HeadUnitDetector.detect(this)
         palette = ThemeEngine.resolve(prefs)
+
         photoLoader = PhotoLoader(this)
         weatherFetcher = WeatherFetcher(prefs)
         weatherState = weatherFetcher.loadCached()
+        audioHelper = AudioManagerHelper(this)
+        obdManager = ObdManager(this) { snap ->
+            obdState = snap
+            if (activeScreen == "obd" || activeScreen == "vehicle") {
+                renderScreen(animate = false)
+            }
+        }
 
         locationTracker = LocationTracker(this) { snap ->
             handler.post {
                 val hadFix = gpsState.hasFix
                 gpsState = snap
+                val limit = prefs.overspeedAlertKmh
+                val over = limit > 0 && snap.speedKmh != null && snap.speedKmh > limit
+                if (over && (System.currentTimeMillis() - lastOverspeedChimeMs) > 15_000L) {
+                    lastOverspeedChimeMs = System.currentTimeMillis()
+                    audioHelper.playOverspeedChime()
+                }
+                overspeedActive = over
                 updateChrome()
                 if (activeScreen == "home" || activeScreen == "nav" || activeScreen == "vehicle") {
                     renderScreen(animate = false)
@@ -144,7 +198,7 @@ class MainActivity : Activity(), ScreenHost {
             handler.post {
                 btState = snap
                 updateChrome()
-                if (activeScreen == "bluetooth" || activeScreen == "phone" || activeScreen == "home") {
+                if (activeScreen == "bluetooth" || activeScreen == "phone" || activeScreen == "home" || activeScreen == "obd") {
                     renderScreen(animate = false)
                 }
             }
@@ -174,80 +228,134 @@ class MainActivity : Activity(), ScreenHost {
 
         buildShell()
         applyWindowBrightness(prefs.windowBrightness)
+        applyNightDim(prefs.nightDimAlpha)
         applyImmersiveMode()
         refreshBackground()
         updateChrome()
         renderScreen(animate = false)
 
-        if (prefs.showStartupSplash) {
-            showStartupSplashOverlay()
-        }
+        if (prefs.showStartupSplash) showStartupSplashOverlay()
 
-        // Gentle first-run permission check only if missing location
         if (!locationTracker.hasLocationPermission() && prefs.cachedWeatherJson.isNullOrEmpty()) {
             handler.postDelayed({ showPermissionRationaleIfNeeded() }, 900L)
+        }
+    }
+
+    private fun installCrashLogger() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
+            runCatching {
+                File(filesDir, "last_crash.txt").writeText("${Date()}\n${ex.javaClass.name}: ${ex.message}\n${ex.stackTraceToString().take(3000)}")
+            }
+            prev?.uncaughtException(thread, ex)
+        }
+    }
+
+    private fun applyOrientationPreference() {
+        requestedOrientation = when (prefs.orientationMode) {
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "rev_landscape" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
     private fun buildShell() {
         rootFrame = FrameLayout(this)
 
-        bgImageView = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-        }
+        bgImageView = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         bgScrimView = View(this)
         rootFrame.addView(bgImageView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         rootFrame.addView(bgScrimView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        shellRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            val pad = UiKit.dp(this@MainActivity, 12)
+        shellBox = LinearLayout(this).apply {
+            val pad = UiKit.sdp(this@MainActivity, 10f)
             setPadding(pad, pad, pad, pad)
         }
 
         dockView = CarPlayDockView(
             context = this,
-            onNavigate = { target -> navigate(target) },
-            onGridOrHome = {
-                navigate(if (activeScreen == "home") "apps" else "home")
+            onNavigate = { target ->
+                if (target == "carplay") launchCarPlayBridge() else navigate(target)
             },
-            onClockClick = { navigate("clock") }
+            onGridOrHome = { navigate(if (activeScreen == "home") "apps" else "home") },
+            onClockClick = { navigate("clock") },
+            onVoiceClick = { launchVoiceAssistant() }
         )
 
-        mainCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        mainCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         contentFrame = FrameLayout(this)
         bottomBar = BottomBarView(
             context = this,
             onNavigate = { target -> navigate(target) },
             onToggleTheme = {
                 prefs.themeId = if (palette.isDark) "carplay_light" else "carplay_dark"
+                prefs.autoDayNight = false
                 onThemeChanged()
             }
         )
 
+        val barH = UiKit.dp(this, DisplayAdapter.bottomBarHeightDp(displayProfile))
         mainCol.addView(contentFrame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-            bottomMargin = UiKit.dp(this@MainActivity, 10)
+            bottomMargin = UiKit.sdp(this@MainActivity, 8f)
         })
-        mainCol.addView(bottomBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(this, 44)))
+        mainCol.addView(bottomBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, barH))
 
         attachDockAndMain()
-        rootFrame.addView(shellRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        rootFrame.addView(shellBox, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // Non-interactive anti-glare night dimmer overlay
+        nightDimOverlay = View(this).apply {
+            isClickable = false
+            isFocusable = false
+        }
+        rootFrame.addView(nightDimOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
         setContentView(rootFrame)
     }
 
     private fun attachDockAndMain() {
-        shellRow.removeAllViews()
-        val dockW = UiKit.dp(this, 82)
-        val gap = UiKit.dp(this, 12)
-        if (prefs.dockOnRight) {
-            shellRow.addView(mainCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = gap })
-            shellRow.addView(dockView, LinearLayout.LayoutParams(dockW, LinearLayout.LayoutParams.MATCH_PARENT))
+        displayProfile = DisplayAdapter.measure(this)
+        shellBox.removeAllViews()
+        val gap = UiKit.sdp(this, 10f)
+        val dockDp = DisplayAdapter.dockThicknessDp(displayProfile)
+        val dockPx = UiKit.dp(this, dockDp)
+
+        if (displayProfile.isPortrait) {
+            shellBox.orientation = LinearLayout.VERTICAL
+            shellBox.addView(dockView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dockPx).apply { bottomMargin = gap })
+            shellBox.addView(mainCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
-            shellRow.addView(dockView, LinearLayout.LayoutParams(dockW, LinearLayout.LayoutParams.MATCH_PARENT).apply { marginEnd = gap })
-            shellRow.addView(mainCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            shellBox.orientation = LinearLayout.HORIZONTAL
+            if (prefs.dockOnRight) {
+                shellBox.addView(mainCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = gap })
+                shellBox.addView(dockView, LinearLayout.LayoutParams(dockPx, LinearLayout.LayoutParams.MATCH_PARENT))
+            } else {
+                shellBox.addView(dockView, LinearLayout.LayoutParams(dockPx, LinearLayout.LayoutParams.MATCH_PARENT).apply { marginEnd = gap })
+                shellBox.addView(mainCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        displayProfile = DisplayAdapter.measure(this)
+        attachDockAndMain()
+        updateChrome()
+        renderScreen(animate = false)
+    }
+
+    // Handle hardware Steering Wheel Controls (SWC) & physical media keys across all head units
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { onPlayPause(); return true }
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { onNextTrack(); return true }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { onPrevTrack(); return true }
+                KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_SEARCH -> { launchVoiceAssistant(); return true }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun showStartupSplashOverlay() {
@@ -260,15 +368,15 @@ class MainActivity : Activity(), ScreenHost {
         }
         splash.addView(UiKit.squircleIcon(this, R.drawable.ic_launcher_ertiga, 0xFF0E172A.toInt(), 0xFF0A84FF.toInt(), 92, 0.08f))
         splash.addView(UiKit.text(this, "ERtiga OS", 30f, palette.textPrimary, bold = true).apply {
-            setPadding(0, UiKit.dp(this@MainActivity, 14), 0, UiKit.dp(this@MainActivity, 4))
+            setPadding(0, UiKit.sdp(this@MainActivity, 14f), 0, UiKit.sdp(this@MainActivity, 4f))
         })
-        splash.addView(UiKit.text(this, "Maruti Suzuki Ertiga · ${gen.label}", 13.5f, palette.textSecondary))
+        splash.addView(UiKit.text(this, "Maruti Suzuki Ertiga · ${gen.label} · v2.0 Universal", 13f, palette.textSecondary))
         rootFrame.addView(splash, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         handler.postDelayed({
-            splash.animate().alpha(0f).setDuration(240L).withEndAction {
+            splash.animate().alpha(0f).setDuration(220L).withEndAction {
                 rootFrame.removeView(splash)
             }.start()
-        }, 650L)
+        }, 600L)
     }
 
     private fun refreshBackground() {
@@ -300,6 +408,8 @@ class MainActivity : Activity(), ScreenHost {
         val dateFmt = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
         dockView.applyState(
             p = palette,
+            isPortrait = displayProfile.isPortrait,
+            slots = Triple(prefs.dockSlot1, prefs.dockSlot2, prefs.dockSlot3),
             clockText = clockFmt.format(now),
             activeScreen = activeScreen,
             wifiOn = wifiState.wifiEnabled,
@@ -320,6 +430,10 @@ class MainActivity : Activity(), ScreenHost {
             wifi = wifiState,
             media = mediaState,
             weather = weatherState,
+            obd = obdState,
+            display = displayProfile,
+            headUnit = headUnitInfo,
+            overspeedActive = overspeedActive,
             activeScreen = activeScreen
         )
         val view = when (activeScreen) {
@@ -332,6 +446,10 @@ class MainActivity : Activity(), ScreenHost {
             "phone" -> MediaAndDriveScreens.buildPhone(this, state, this)
             "radio" -> MediaAndDriveScreens.buildRadio(this, state, this)
             "vehicle" -> MediaAndDriveScreens.buildVehicle(this, state, this)
+            "obd" -> ExtraScreens.buildObd(this, state, this)
+            "audio" -> ExtraScreens.buildAudio(this, state, this)
+            "hub" -> ExtraScreens.buildHeadUnitHub(this, state, this)
+            "utilities" -> ExtraScreens.buildUtilities(this, state, this)
             "weather" -> GalleryAndSettingsScreens.buildWeather(this, state, this)
             "gallery" -> GalleryAndSettingsScreens.buildGallery(this, state, this)
             "quick" -> GalleryAndSettingsScreens.buildQuickSettings(this, state, this)
@@ -358,7 +476,7 @@ class MainActivity : Activity(), ScreenHost {
         runCatching { registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
         handler.removeCallbacks(tickRunnable)
         handler.post(tickRunnable)
-        ErtigaMediaListenerCompat.poll()
+        com.ertigaos.headunit.services.ErtigaMediaListener.instance?.pollActiveSession()
     }
 
     override fun onPause() {
@@ -376,13 +494,12 @@ class MainActivity : Activity(), ScreenHost {
         musicCtrl.release()
         weatherFetcher.shutdown()
         photoLoader.shutdown()
+        audioHelper.release()
+        obdManager.shutdown()
     }
 
     override fun onBackPressed() {
-        if (activeScreen != "home") {
-            navigate("home")
-        }
-        // When used as HOME launcher, don't exit on back press.
+        if (activeScreen != "home") navigate("home")
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -406,7 +523,6 @@ class MainActivity : Activity(), ScreenHost {
         val lp = window.attributes
         lp.screenBrightness = fraction.coerceIn(0.15f, 1.0f)
         window.attributes = lp
-        // Optional system brightness sync if user granted WRITE_SETTINGS
         if (Settings.System.canWrite(this)) {
             runCatching {
                 Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, (fraction * 255).toInt().coerceIn(25, 255))
@@ -414,23 +530,36 @@ class MainActivity : Activity(), ScreenHost {
         }
     }
 
+    private fun applyNightDim(alpha: Float) {
+        val a = (alpha.coerceIn(0f, 0.55f) * 255).toInt()
+        nightDimOverlay.setBackgroundColor(Color.argb(a, 0, 0, 0))
+    }
+
     private fun showPermissionRationaleIfNeeded() {
         AlertDialog.Builder(this)
             .setTitle("Permissions for ERtiga OS")
-            .setMessage("ERtiga OS requests Location (for real GPS speed, coordinates, weather & Wi-Fi SSID on Android 10) and Storage (for your local MP3 library). You can skip any permission and enable it later in Settings.")
+            .setMessage("ERtiga OS requests Location (for real GPS speed, coordinates, weather, solar Day/Night & Wi-Fi SSID), Storage/Audio (for local MP3 music), and Bluetooth Connect (on Android 12+ for real BT status & ELM327 OBD-II). Every permission is optional.")
             .setPositiveButton("Allow") { _, _ -> requestPermissionsNow() }
             .setNegativeButton("Later", null)
             .show()
     }
 
     override fun requestPermissionsNow() {
-        val wanted = arrayOf(
+        val reqs = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        ).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (wanted.isNotEmpty()) {
-            requestPermissions(wanted.toTypedArray(), 101)
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= 33) {
+            reqs.add("android.permission.READ_MEDIA_AUDIO")
+        } else {
+            reqs.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            reqs.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        val missing = reqs.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), 101)
         } else {
             showToast("Core permissions already granted")
         }
@@ -439,6 +568,7 @@ class MainActivity : Activity(), ScreenHost {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         locationTracker.start()
+        btMonitor.refresh()
         wifiMonitor.refresh()
         musicCtrl.scanLocalLibrary()
         renderScreen(animate = false)
@@ -466,6 +596,10 @@ class MainActivity : Activity(), ScreenHost {
 
     // ==================== ScreenHost Callbacks ====================
     override fun navigate(screen: String) {
+        if (screen == "carplay_bridge") {
+            launchCarPlayBridge()
+            return
+        }
         val animate = screen != activeScreen
         activeScreen = screen
         updateChrome()
@@ -479,18 +613,16 @@ class MainActivity : Activity(), ScreenHost {
         } else {
             Uri.parse("geo:0,0?q=${Uri.encode(query)}")
         }
-        val mapsIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-            setPackage("com.google.android.apps.maps")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
         try {
-            startActivity(mapsIntent)
+            startActivity(Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage("com.google.android.apps.maps")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
         } catch (_: Throwable) {
-            // Fallback to any installed navigation app supporting geo:
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Throwable) {
-                showToast("No navigation app installed. Install Google Maps or Waze.")
+                showToast("No navigation app installed.")
             }
         }
     }
@@ -502,14 +634,44 @@ class MainActivity : Activity(), ScreenHost {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(launch)
                 return
-            } catch (_: Throwable) {
-            }
+            } catch (_: Throwable) {}
         }
-        if (fallbackAction != null) {
-            openSystemSettings(fallbackAction)
+        if (fallbackAction != null) openSystemSettings(fallbackAction)
+        else showToast("$label is not installed on this head unit")
+    }
+
+    override fun launchCarPlayBridge() {
+        val bridge = headUnitInfo.firstFor(OemCategory.CARPLAY)
+        if (bridge != null) {
+            launchPackageOrFallback(bridge.packageName, bridge.label)
         } else {
-            showToast("$label is not installed on this head unit")
+            showToast("No CarPlay/AA link app found (ZLink/TLink/AutoKit/HUR). Check Head Unit Hub.")
+            navigate("hub")
         }
+    }
+
+    override fun launchOemRadio() {
+        val r = headUnitInfo.firstFor(OemCategory.RADIO)
+        if (r != null) {
+            launchPackageOrFallback(r.packageName, r.label)
+        } else {
+            showToast("No vendor FM Radio matched. Pick yours from All Apps.")
+            navigate("all_apps")
+        }
+    }
+
+    override fun launchVoiceAssistant() {
+        val intents = listOf(
+            Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent("android.intent.action.ASSIST").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        for (i in intents) {
+            try {
+                startActivity(i)
+                return
+            } catch (_: Throwable) {}
+        }
+        showToast("No Voice Assistant installed (Google Assistant / Gemini)")
     }
 
     override fun openSystemSettings(action: String) {
@@ -532,9 +694,8 @@ class MainActivity : Activity(), ScreenHost {
     override fun onSeekMusic(ms: Int) = musicCtrl.seekTo(ms)
     override fun onPlayLocalTrack(index: Int) = musicCtrl.playLocalIndex(index)
     override fun onScanMusic() {
-        if (!musicCtrl.hasStoragePermission()) {
-            requestPermissionsNow()
-        } else {
+        if (!musicCtrl.hasStoragePermission()) requestPermissionsNow()
+        else {
             musicCtrl.scanLocalLibrary()
             showToast("Scanning local audio files...")
         }
@@ -543,6 +704,55 @@ class MainActivity : Activity(), ScreenHost {
     override fun onResetTrip() {
         locationTracker.resetTrip()
         showToast("Trip odometer reset")
+    }
+
+    override fun saveCurrentTrip() {
+        if (gpsState.tripDistanceKm < 0.05f && gpsState.tripDurationSec < 15L) {
+            showToast("Drive a bit with GPS active before saving trip")
+            return
+        }
+        val arr = runCatching { JSONArray(prefs.tripHistoryJson) }.getOrNull() ?: JSONArray()
+        val m = gpsState.tripDurationSec / 60L
+        val obj = JSONObject().apply {
+            put("date", SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date()))
+            put("dist", String.format(Locale.US, "%.2f", gpsState.tripDistanceKm))
+            put("dur", String.format(Locale.US, "%dm %02ds", m, gpsState.tripDurationSec % 60L))
+            put("avg", gpsState.tripAvgSpeedKmh.toInt())
+            put("max", gpsState.tripMaxSpeedKmh.toInt())
+        }
+        arr.put(obj)
+        // Keep last 30 trips cleanly
+        val trimmed = JSONArray()
+        val start = (arr.length() - 30).coerceAtLeast(0)
+        for (i in start until arr.length()) trimmed.put(arr.get(i))
+        prefs.tripHistoryJson = trimmed.toString()
+        showToast("Trip saved to history")
+        navigate("utilities")
+    }
+
+    override fun saveParkingLocation() {
+        if (!gpsState.hasFix) {
+            showToast("Wait for GPS fix to save parking spot")
+            return
+        }
+        prefs.parkedLat = gpsState.latitude
+        prefs.parkedLon = gpsState.longitude
+        prefs.parkedTimeMs = System.currentTimeMillis()
+        showToast("Parked spot saved!")
+        navigate("utilities")
+    }
+
+    override fun navigateToParkedCar() {
+        if (!prefs.hasParkedPin()) {
+            showToast("No parked pin saved")
+            return
+        }
+        val uri = Uri.parse("google.navigation:q=${prefs.parkedLat},${prefs.parkedLon}&mode=w")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            launchGoogleMaps("${prefs.parkedLat},${prefs.parkedLon}")
+        }
     }
 
     override fun onRefreshWeather() {
@@ -566,9 +776,30 @@ class MainActivity : Activity(), ScreenHost {
         applyWindowBrightness(fraction)
     }
 
+    override fun onNightDimChanged(alpha: Float) {
+        prefs.nightDimAlpha = alpha
+        applyNightDim(alpha)
+    }
+
     override fun onThemeChanged() {
-        palette = ThemeEngine.resolve(prefs)
+        palette = ThemeEngine.resolve(prefs, if (gpsState.hasFix) gpsState.latitude else null, if (gpsState.hasFix) gpsState.longitude else null)
         refreshBackground()
+        updateChrome()
+        renderScreen(animate = false)
+    }
+
+    override fun onOrientationChanged() {
+        applyOrientationPreference()
+        displayProfile = DisplayAdapter.measure(this)
+        attachDockAndMain()
+        updateChrome()
+        renderScreen(animate = false)
+    }
+
+    override fun onUiScaleChanged() {
+        DisplayAdapter.userScaleOverride = prefs.uiScaleOverride
+        displayProfile = DisplayAdapter.measure(this)
+        attachDockAndMain()
         updateChrome()
         renderScreen(animate = false)
     }
@@ -645,9 +876,7 @@ class MainActivity : Activity(), ScreenHost {
             .onFailure { showToast("No call log app available") }
     }
 
-    override fun openNotificationListenerSettings() {
-        openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-    }
+    override fun openNotificationListenerSettings() = openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
     override fun openWriteSettings() {
         try {
@@ -667,6 +896,19 @@ class MainActivity : Activity(), ScreenHost {
 
     override fun getBatteryInfo(): String = batterySummary
 
+    override fun getSystemMemoryInfo(): String {
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val availMb = mi.availMem / (1024 * 1024)
+            val totalMb = mi.totalMem / (1024 * 1024)
+            "$availMb MB free / $totalMb MB total"
+        } catch (_: Throwable) {
+            "Unavailable"
+        }
+    }
+
     override fun getPhotoCacheInfo(): String {
         val bytes = photoLoader.cacheSizeBytes()
         return String.format(Locale.US, "%.1f MB cached offline", bytes / (1024f * 1024f))
@@ -674,10 +916,13 @@ class MainActivity : Activity(), ScreenHost {
 
     override fun getLocalTracks(): List<LocalTrack> = musicCtrl.getTracks()
     override fun getPhotoLoader(): PhotoLoader = photoLoader
+    override fun getAudioHelper(): AudioManagerHelper = audioHelper
 
-    private object ErtigaMediaListenerCompat {
-        fun poll() {
-            com.ertigaos.headunit.services.ErtigaMediaListener.instance?.pollActiveSession()
-        }
+    override fun connectObd(address: String, name: String) {
+        prefs.obdAddress = address
+        prefs.obdName = name
+        obdManager.connect(address, name)
     }
+
+    override fun disconnectObd() = obdManager.disconnect()
 }

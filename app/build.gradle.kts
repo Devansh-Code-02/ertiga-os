@@ -9,12 +9,11 @@ android {
 
     defaultConfig {
         applicationId = "com.ertigaos.headunit"
-        minSdk = 26
-        targetSdk = 29
-        versionCode = 1
-        versionName = "1.0.0"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 2
+        versionName = "2.0.0"
 
-        // Target TS7 Android 10 head unit (3GB RAM, 1280x720 landscape)
         resConfigs("en")
     }
 
@@ -49,8 +48,6 @@ android {
     }
 }
 
-// Pure Android Framework SDK + Kotlin stdlib only.
-// Zero heavy third-party libraries = tiny RAM footprint and instant cold boot on TS7 2GB/3GB units.
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.22")
 }

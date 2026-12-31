@@ -1,66 +1,41 @@
-# ERtiga OS — Apple CarPlay-Inspired Android Head Unit Interface
+# ERtiga OS v2.0.0 — Universal CarPlay-Inspired Android Head Unit Interface
 
-**ERtiga OS** is a native Kotlin Android application built specifically for the **Maruti Suzuki Ertiga** running on a **TS7 aftermarket Android 10 head unit (3GB RAM, 1280 × 720 landscape)**.
+**ERtiga OS** is a native Kotlin Android launcher & dashboard built for the **Maruti Suzuki Ertiga**, engineered to run smoothly on **virtually every aftermarket Android car display** — from budget 1GB–3GB units to flagship 2K QLED and Tesla-style vertical screens!
 
-It recreates the iconic Apple CarPlay split dashboard, frosted-glass vertical dock, squircle app launcher, and smooth touch targets — using pure Android Framework APIs + `kotlin-stdlib` with **zero heavy UI frameworks** for fast startup, low RAM consumption, and reliable offline operation.
-
----
-
-## Key Features
-
-- **Apple CarPlay-Inspired 1280×720 Layout**
-  - Left-side vertical frosted-glass dock (instant toggle to **Right side** for India RHD drivers!)
-  - Live clock, Wi-Fi / Bluetooth / GPS signal stack, 3 pinned squircle icons (Navigation, Music, Phone), and CarPlay Grid/Dashboard switcher
-  - **3 Dashboard Layouts**: *CarPlay Classic*, *50/50 Balanced Split*, and *Media Focus*
-  - Slim bottom navigation strip (`Home · Apps · Nav · Music · Phone · Ertiga · Gallery · Settings`) + Date + Sun/Moon theme quick switch
-- **Real Maruti Suzuki Ertiga Vehicle Catalog & Gallery**
-  - Factually accurate **4-step configurator**: Generation → Model Year → Variant → Official Exterior Colour
-    - **1st Gen Pre-Facelift (2012–2015)**: Superior White, Silky Silver, Granite Grey, Serene Blue, Fire Brick Red, Dusky Brown, Ecru Beige
-    - **1st Gen Facelift SHVS (2015–2018)**: Superior White, Silky Silver, Granite Grey, Serene Blue, Pearl Blue Blaze, Radiant Beige
-    - **2nd Gen HEARTECT (2018–2022)**: Pearl Arctic White, Metallic Silky Silver, Metallic Magma Grey, Pearl Metallic Auburn Red, Pearl Metallic Oxford Blue
-    - **2nd Gen Facelift DualJet (2022–2026)**: Pearl Arctic White, Splendid Silver, Metallic Magma Grey, Pearl Metallic Auburn Red, Prime Oxford Blue, Pearl Metallic Dignity Brown, Pearl Midnight Black / Bluish Black
-  - **24 verified real CC-licensed / Public Domain Wikimedia Commons photographs** (zero AI-generated cars, zero XL6/Swift substitutions) across Front, Rear, Side, 3/4 View, and Interior angles
-  - Full author & license attribution inside the gallery
-  - Memory-safe loader: Bundled APK assets → local disk cache → live Wikimedia Commons fetch on Wi-Fi (`RGB_565` + `inSampleSize` + capped 18 MB RAM LRU cache)
-- **Real Hardware & Android 10 Integrations**
-  - **GPS & Navigation**: Real `LocationManager` fixes, accuracy-gated speed in km/h or mph, heading, altitude, live trip odometer, Google Maps / Waze / Mappls / HERE shortcuts
-  - **Bluetooth**: Real `BluetoothAdapter` + A2DP/HFP profile inspection + Android Bluetooth settings launcher (never fakes connection status)
-  - **Wi-Fi**: Android 10 `ConnectivityManager.NetworkCallback`, RSSI bars, SSID (with location permission), internet validation
-  - **Music**: Local `MediaStore` audio library playback (`MediaPlayer`) + embedded album art + Bluetooth AVRCP / Spotify / YT Music hardware media keys + optional `NotificationListenerService` live metadata sync
-  - **Phone**: Real Dialer, Contacts, Call Log launchers + live Bluetooth hands-free status
-  - **Radio**: OEM FM Radio launcher (`com.syu.radio` / All Apps) + web radio fallback
-  - **Vehicle Dashboard**: Real GPS speedometer gauge, trip distance/time/avg/max speed with Reset, head unit battery/supply readout when reported, and honest OBD-II note
-  - **Weather**: Live Open-Meteo API (no API key!) with GPS coordinates + offline JSON caching
-- **Themes & Customisation (Instant Hot-Swap — No Restart)**
-  - `CarPlay Dark`, `CarPlay Light`, `Premium Black`, `Blue Luxury`, `Silver Theme`
-  - Optional **Ertiga Paint Accent Sync**
-  - 4 Clock Styles, 3 Icon Sizes, Custom Wallpaper Picker, Instant Brightness Slider
-- **Complete 11-Section Settings & Optional Boot Auto-Start**
-  - Includes `HOME` launcher category + `BootReceiver` (respects user toggle)
+### Direct Download (v2.0.0 Universal)
+- **[Download ErtigaOS-v2.0.0-universal.apk](https://raw.githubusercontent.com/Devansh-Code-02/ertiga-os/main/dist/ErtigaOS-v2.0.0-universal.apk)** *(Android 7.0 – Android 14/15, API 24–34, signed v1/v2/v3)*
 
 ---
 
-## Bundling Real Offline Ertiga Photos (~18–24 MB APK)
-
-Because this app contains **only real CC/PD photographs** (never AI-generated fakes), the sandbox-compiled APK ships without the remote image binaries pre-downloaded.
-
-To embed all **24 real Maruti Suzuki Ertiga photos** offline (making a ~18–24 MB standalone APK):
-
-```bash
-python3 scripts/fetch_ertiga_photos.py
-bash scripts/build_apk.sh
-```
-
-Even without bundling them, the app automatically downloads and caches the real Wikimedia Commons photographs on-device the first time the TS7 head unit connects to Wi-Fi!
+## Supported Aftermarket Head Units & Screens
+- **Platforms:** Topway (`TS7` / `TS9` / `TS10` / `TS18`), FYT/SYU (`UIS7862` / `UIS8581A`), MTK / XYAuto (`8227L` / `AC8257` / `YT9216`), Rockchip MTC (`PX3` / `PX5` / `PX6`), Allwinner (`T3` / `T5` / `K2001` / `K2501`), Qualcomm (`SD662` / `QCM6125`), and standard Android tablets/phones.
+- **Resolutions & Orientations:**
+  - Compact 7"–9" (`1024 × 600`)
+  - Standard HD (`1280 × 720`)
+  - Ultrawide BMW/Audi/Merc bar (`1280 × 480`, `1920 × 720`)
+  - 2K QLED (`2000 × 1200`)
+  - **Tesla-Style Vertical Portrait** (`768 × 1024`, `1080 × 1920`)
+- **UI Scale Override:** `85%`, `100%`, `115%`, `130%` for head units with inaccurate factory LCD DPI.
+- **Android Versions:** **Android 7.0 (API 24)** through **Android 14/15 (API 34+)**.
 
 ---
 
-## Project Structure
-
-- `app/` — Complete Android Studio Gradle module (`compileSdk 34`, `minSdk 26`, `targetSdk 29`)
-- `scripts/build_apk.sh` — Standalone offline builder (`aapt2` + `kotlinc 1.9.22` + `d8` + `zipalign` + `apksigner`)
-- `scripts/fetch_ertiga_photos.py` — Downloads all 24 verified real Wikimedia Commons Ertiga photographs
-- `docs/INSTALLATION.md` — Step-by-step installation on TS7 Android 10 head unit
-- `docs/PERMISSIONS.md` — Every permission explained honestly
-- `docs/COMPATIBILITY.md` — TS7 hardware notes & limitations
-- `dist/ErtigaOS-v1.0.0-android10.apk` — Ready-to-install signed APK
+## Complete Feature Suite (v2.0.0 Universal)
+- **Apple CarPlay-Exact Dashboard & Dock**
+  - Frosted-glass dock (Left / Right for India RHD, or Top Horizontal in Tesla Portrait mode)
+  - **3 Customizable Pinned App Slots** + **Voice Assistant Mic button** + Grid/Dashboard toggle
+  - 3 Home Layouts (*CarPlay Classic*, *50/50 Balanced*, *Media Focus*) + **6 instant hot-swappable themes** (*CarPlay Dark*, *CarPlay Light*, *Premium Black*, *Blue Luxury*, *Silver Theme*, *Sunset Night*)
+  - **Auto Solar Day / Night Mode** (real GPS sunrise/sunset calculation) + **Anti-Glare Night Dimmer Overlay**
+- **Real Maruti Suzuki Ertiga Gallery (24 Verified Wikimedia Commons CC/PD Photos)**
+  - Factually accurate 4-generation matrix (`Gen 1 2012–15`, `Gen 1 FL 2015–18`, `Gen 2 2018–22`, `Gen 2 FL 2022–26`) with exact per-generation variants & official India colours
+  - Auto-downloads & caches real photos on Wi-Fi (or bundle offline with `python3 scripts/fetch_ertiga_photos.py && bash scripts/build_apk.sh`)
+- **Real Hardware Integrations**
+  - **ELM327 Bluetooth OBD-II Live Diagnostics** — real RFCOMM SPP ECU telemetry (RPM, Speed, Coolant, Throttle, Load, Voltage, Intake Air, Fuel Level; never fakes data!)
+  - **Universal Head Unit Hub** — auto-detects installed OEM **Radio**, **Bluetooth**, **DSP/EQ**, **CAN Bus**, **DVR**, **Steering Wheel Keys**, and **CarPlay / Android Auto Bridges** (`ZLink`, `ZLink 5`, `TLink`, `SpeedPlay`, `CarLink 2.0`, `AutoKit`, `Headunit Reloaded`, `EasyConnection`)
+  - **GPS Navigation & Overspeed Chime** — real `LocationManager` fixes, accuracy-gated speed, `Off / 80 / 100 / 120 km/h` highway alert, Google Maps / Waze / Mappls / HERE launchers
+  - **Music, Volume & Real Equalizer** — `MediaStore` local player + album art + seek bar + BT AVRCP/Spotify/YT Music metadata sync + multi-stream volume sliders, Mute & 7 EQ presets
+  - **Hardware Steering Wheel Controls (SWC)** — handles `PLAY_PAUSE`, `NEXT`, `PREV`, `VOICE_ASSIST` keys cleanly
+  - **Parking Locator, Trip History & Ertiga Service Tracker** — save parked GPS pin + walking directions, archive up to 30 trips, track Odometer, Oil Service, Insurance, PUC & CNG Hydro-Test dates
+  - **Live Weather** (Open-Meteo, no API key, offline cache)
+  - **Crash Recovery Logger** — writes `last_crash.txt` cleanly to protect HOME launcher stability
+  - **12-Section Settings & Optional Boot Auto-Start** (supports `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED`, `QUICKBOOT_POWERON`, and `HOME` launcher role)

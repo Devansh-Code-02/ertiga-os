@@ -38,6 +38,10 @@ data class UiState(
     val wifi: WifiSnapshot,
     val media: PlaybackSnapshot,
     val weather: WeatherSnapshot,
+    val obd: com.ertigaos.headunit.services.ObdSnapshot,
+    val display: com.ertigaos.headunit.ui.DisplayProfile,
+    val headUnit: com.ertigaos.headunit.services.HeadUnitInfo,
+    val overspeedActive: Boolean,
     val activeScreen: String
 )
 
@@ -45,6 +49,9 @@ interface ScreenHost {
     fun navigate(screen: String)
     fun launchGoogleMaps(query: String? = null)
     fun launchPackageOrFallback(pkg: String, label: String, fallbackAction: String? = null)
+    fun launchCarPlayBridge()
+    fun launchOemRadio()
+    fun launchVoiceAssistant()
     fun openSystemSettings(action: String)
     fun requestPermissionsNow()
     fun onPlayPause()
@@ -54,9 +61,15 @@ interface ScreenHost {
     fun onPlayLocalTrack(index: Int)
     fun onScanMusic()
     fun onResetTrip()
+    fun saveCurrentTrip()
+    fun saveParkingLocation()
+    fun navigateToParkedCar()
     fun onRefreshWeather()
     fun onBrightnessChanged(fraction: Float)
+    fun onNightDimChanged(alpha: Float)
     fun onThemeChanged()
+    fun onOrientationChanged()
+    fun onUiScaleChanged()
     fun onBackgroundChanged()
     fun onPickCustomWallpaper()
     fun onDockSideChanged()
@@ -71,9 +84,13 @@ interface ScreenHost {
     fun openWriteSettings()
     fun openHomeLauncherPicker()
     fun getBatteryInfo(): String
+    fun getSystemMemoryInfo(): String
     fun getPhotoCacheInfo(): String
     fun getLocalTracks(): List<com.ertigaos.headunit.services.LocalTrack>
     fun getPhotoLoader(): com.ertigaos.headunit.services.PhotoLoader
+    fun getAudioHelper(): com.ertigaos.headunit.services.AudioManagerHelper
+    fun connectObd(address: String, name: String)
+    fun disconnectObd()
 }
 
 data class AppEntry(
@@ -85,6 +102,24 @@ data class AppEntry(
 object DashboardScreens {
 
     fun buildHome(ctx: Context, s: UiState, host: ScreenHost): View {
+        val gap = UiKit.sdp(ctx, 12f)
+        val mapCard = buildMapHeroCard(ctx, s, host)
+        val rightCol = buildRightStack(ctx, s, host)
+
+        if (s.display.isPortrait) {
+            return LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT
+                )
+                addView(mapCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.46f).apply {
+                    bottomMargin = gap
+                })
+                addView(rightCol, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.54f))
+            }
+        }
+
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -93,28 +128,22 @@ object DashboardScreens {
             )
         }
 
-        val gap = UiKit.dp(ctx, 12)
-        val mapCard = buildMapHeroCard(ctx, s, host)
-        val rightCol = buildRightStack(ctx, s, host)
-
-        when (s.prefs.dashboardLayout) {
-            "media_focus" -> {
+        when {
+            s.display.isUltrawide -> {
+                root.addView(mapCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.60f).apply { marginEnd = gap })
+                root.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.40f))
+            }
+            s.prefs.dashboardLayout == "media_focus" -> {
                 val leftCol = buildMediaFocusLeft(ctx, s, host)
-                root.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.56f).apply {
-                    marginEnd = gap
-                })
+                root.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.56f).apply { marginEnd = gap })
                 root.addView(mapCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.44f))
             }
-            "balanced" -> {
-                root.addView(mapCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.50f).apply {
-                    marginEnd = gap
-                })
+            s.prefs.dashboardLayout == "balanced" -> {
+                root.addView(mapCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.50f).apply { marginEnd = gap })
                 root.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.50f))
             }
-            else -> { // Classic Apple CarPlay Split (Map 57% | Media + Ertiga/Quick 43%)
-                root.addView(mapCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.57f).apply {
-                    marginEnd = gap
-                })
+            else -> {
+                root.addView(mapCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.57f).apply { marginEnd = gap })
                 root.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.43f))
             }
         }
@@ -170,13 +199,13 @@ object DashboardScreens {
         val speedPill = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = UiKit.roundedBg(p.cardBg, UiKit.dp(ctx, 18).toFloat(), p.cardBorder, 1)
-            setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 6), UiKit.dp(ctx, 14), UiKit.dp(ctx, 6))
+            background = UiKit.roundedBg(if (s.overspeedActive) p.danger else p.cardBg, UiKit.sdp(ctx, 18f).toFloat(), p.cardBorder, 1)
+            setPadding(UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 6f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 6f))
             isClickable = true
             setOnClickListener { host.navigate("vehicle") }
         }
-        speedPill.addView(UiKit.text(ctx, spdVal, 20f, p.textPrimary, bold = true, tabular = true))
-        speedPill.addView(UiKit.text(ctx, spdUnit, 10f, p.textSecondary, bold = true))
+        speedPill.addView(UiKit.text(ctx, spdVal, 20f, if (s.overspeedActive) Color.WHITE else p.textPrimary, bold = true, tabular = true))
+        speedPill.addView(UiKit.text(ctx, if (s.overspeedActive) "SLOW!" else spdUnit, 10f, if (s.overspeedActive) Color.WHITE else p.textSecondary, bold = true))
         topRow.addView(speedPill)
 
         frame.addView(topRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
@@ -553,25 +582,30 @@ object DashboardScreens {
             CarPlayTile("bluetooth", "Bluetooth", R.drawable.ic_bluetooth, 0xFF0A84FF.toInt(), 0xFF0051B5.toInt()),
             CarPlayTile("radio", "Radio", R.drawable.ic_radio, 0xFFFF9F0A.toInt(), 0xFFFF6B00.toInt()),
             CarPlayTile("vehicle", "Vehicle", R.drawable.ic_car, 0xFF38BDF8.toInt(), 0xFF0284C7.toInt()),
+            CarPlayTile("obd", "OBD-II Live", R.drawable.ic_obd, 0xFFFF6B35.toInt(), 0xFFD9480F.toInt()),
             CarPlayTile("weather", "Weather", R.drawable.ic_weather, 0xFF5AC8FA.toInt(), 0xFF007AFF.toInt()),
             CarPlayTile("gallery", "Ertiga Gallery", R.drawable.ic_gallery, 0xFFBF5AF2.toInt(), 0xFF8E44AD.toInt()),
+            CarPlayTile("audio", "Sound & EQ", R.drawable.ic_volume, 0xFFFF453A.toInt(), 0xFFC026D3.toInt()),
+            CarPlayTile("utilities", "Park & Service", R.drawable.ic_pin, 0xFF10B981.toInt(), 0xFF047857.toInt()),
+            CarPlayTile("carplay_bridge", "CarPlay / AA", R.drawable.ic_dashboard, 0xFF0EA5E9.toInt(), 0xFF2563EB.toInt()),
+            CarPlayTile("hub", "Head Unit Hub", R.drawable.ic_sliders, 0xFF6366F1.toInt(), 0xFF4338CA.toInt()),
             CarPlayTile("quick", "Quick Controls", R.drawable.ic_sliders, 0xFF64748B.toInt(), 0xFF334155.toInt()),
             CarPlayTile("clock", "Dash Clock", R.drawable.ic_clock, 0xFF1E293B.toInt(), 0xFF0F172A.toInt()),
-            CarPlayTile("all_apps", "Head Unit Apps", R.drawable.ic_apps, 0xFF14B8A6.toInt(), 0xFF0F766E.toInt()),
+            CarPlayTile("all_apps", "All Apps", R.drawable.ic_apps, 0xFF14B8A6.toInt(), 0xFF0F766E.toInt()),
             CarPlayTile("settings", "Settings", R.drawable.ic_settings, 0xFF8E8E93.toInt(), 0xFF48484A.toInt())
         )
 
         val iconDp = when (s.prefs.iconSizeMode) {
-            "compact" -> 68
-            "large" -> 92
-            else -> 80
+            "compact" -> 64
+            "large" -> 86
+            else -> 74
         }
 
         val scroll = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false }
         val grid = GridLayout(ctx).apply {
-            columnCount = 4
+            columnCount = com.ertigaos.headunit.ui.DisplayAdapter.appsGridColumns(s.display)
             useDefaultMargins = false
-            setPadding(UiKit.dp(ctx, 20), UiKit.dp(ctx, 18), UiKit.dp(ctx, 20), UiKit.dp(ctx, 18))
+            setPadding(UiKit.sdp(ctx, 16f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 16f), UiKit.sdp(ctx, 16f))
         }
 
         tiles.forEach { t ->
@@ -605,13 +639,13 @@ object DashboardScreens {
         val p = s.palette
         val apps = host.getInstalledApps()
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(screenHeader(ctx, p, "Head Unit Apps (${apps.size})", "Tap any app installed on this TS7 device") {
+        wrap.addView(screenHeader(ctx, p, "Head Unit Apps (${apps.size})", "${s.headUnit.platform} · ${s.display.label}") {
             host.navigate("apps")
         })
         val scroll = ScrollView(ctx)
         val grid = GridLayout(ctx).apply {
-            columnCount = 5
-            setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 6), UiKit.dp(ctx, 8), UiKit.dp(ctx, 16))
+            columnCount = com.ertigaos.headunit.ui.DisplayAdapter.allAppsGridColumns(s.display)
+            setPadding(UiKit.sdp(ctx, 8f), UiKit.sdp(ctx, 6f), UiKit.sdp(ctx, 8f), UiKit.sdp(ctx, 16f))
         }
         apps.forEach { app ->
             val cell = LinearLayout(ctx).apply {

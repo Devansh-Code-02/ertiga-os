@@ -11,122 +11,155 @@ import com.ertigaos.headunit.R
 import com.ertigaos.headunit.theme.CarPlayPalette
 
 /**
- * Authentic Apple CarPlay vertical frosted-glass dock (86dp wide).
- * Supports Left-hand (default) or Right-hand (India RHD friendly) mounting.
+ * Universal Apple CarPlay frosted-glass dock.
+ * - Landscape / Ultrawide / 2K: Vertical rail (Left or Right for India RHD).
+ * - Portrait (Tesla-Style): Horizontal top dock bar.
+ * Includes customizable 3 pinned slots, live Voice Assistant mic button, and Grid/Dashboard toggle.
  */
 class CarPlayDockView(
     context: Context,
     private val onNavigate: (String) -> Unit,
     private val onGridOrHome: () -> Unit,
-    private val onClockClick: () -> Unit
+    private val onClockClick: () -> Unit,
+    private val onVoiceClick: () -> Unit
 ) : LinearLayout(context) {
 
-    private val clockView: TextView
-    private val wifiIcon: ImageView
-    private val gpsDot: View
-    private val btIcon: ImageView
-    private val navSlot: FrameLayout
-    private val musicSlot: FrameLayout
-    private val phoneSlot: FrameLayout
-    private val gridBtn: FrameLayout
-    private val gridIcon: ImageView
-    private val activeIndicatorNav: View
-    private val activeIndicatorMusic: View
-    private val activeIndicatorPhone: View
+    private var lastPortrait: Boolean? = null
+    private var lastSlots: Triple<String, String, String>? = null
 
-    init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(UiKit.dp(context, 8), UiKit.dp(context, 12), UiKit.dp(context, 8), UiKit.dp(context, 12))
+    private var clockView: TextView? = null
+    private var wifiIcon: ImageView? = null
+    private var btIcon: ImageView? = null
+    private var gpsDot: View? = null
+    private var micBtn: FrameLayout? = null
+    private var micIcon: ImageView? = null
+    private var gridBtn: FrameLayout? = null
+    private var gridIcon: ImageView? = null
+    private val slotIndicators = mutableMapOf<String, View>()
 
-        // Top: CarPlay Clock + Signal stack
-        clockView = UiKit.text(context, "10:15", 19f, 0xFFFFFFFF.toInt(), bold = true, tabular = true).apply {
+    private fun slotMeta(key: String): Triple<Int, Int, Int> = when (key) {
+        "music" -> Triple(R.drawable.ic_music, 0xFFFF375F.toInt(), 0xFFFA2D48.toInt())
+        "phone" -> Triple(R.drawable.ic_phone, 0xFF32D74B.toInt(), 0xFF20A53A.toInt())
+        "radio" -> Triple(R.drawable.ic_radio, 0xFFFF9F0A.toInt(), 0xFFFF5E00.toInt())
+        "vehicle" -> Triple(R.drawable.ic_car, 0xFF38BDF8.toInt(), 0xFF0284C7.toInt())
+        "gallery" -> Triple(R.drawable.ic_gallery, 0xFFBF5AF2.toInt(), 0xFF8E44AD.toInt())
+        "weather" -> Triple(R.drawable.ic_weather, 0xFF5AC8FA.toInt(), 0xFF007AFF.toInt())
+        "obd" -> Triple(R.drawable.ic_obd, 0xFFFF6B35.toInt(), 0xFFD9480F.toInt())
+        "carplay" -> Triple(R.drawable.ic_dashboard, 0xFF34C759.toInt(), 0xFF0A84FF.toInt())
+        else -> Triple(R.drawable.ic_nav, 0xFF34C759.toInt(), 0xFF0A84FF.toInt())
+    }
+
+    private fun rebuild(isPortrait: Boolean, slots: Triple<String, String, String>) {
+        removeAllViews()
+        slotIndicators.clear()
+        lastPortrait = isPortrait
+        lastSlots = slots
+
+        orientation = if (isPortrait) HORIZONTAL else VERTICAL
+        gravity = Gravity.CENTER
+        val padH = UiKit.sdp(context, if (isPortrait) 12f else 8f)
+        val padV = UiKit.sdp(context, if (isPortrait) 8f else 10f)
+        setPadding(padH, padV, padH, padV)
+
+        // Clock + Signal cluster
+        val clockCluster = LinearLayout(context).apply {
+            orientation = VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, UiKit.dp(context, 4), 0, UiKit.dp(context, 6))
             isClickable = true
             setOnClickListener { onClockClick() }
         }
-        addView(clockView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-
+        val clk = UiKit.text(context, "10:15", if (isPortrait) 17f else 18f, 0xFFFFFFFF.toInt(), bold = true, tabular = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, UiKit.sdp(context, 4f))
+        }
         val sigRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, UiKit.dp(context, 12))
         }
-        wifiIcon = ImageView(context).apply {
+        val wf = ImageView(context).apply {
             setImageResource(R.drawable.ic_wifi)
-            layoutParams = LayoutParams(UiKit.dp(context, 14), UiKit.dp(context, 14)).apply { marginEnd = UiKit.dp(context, 6) }
+            val sz = UiKit.sdp(context, 13f)
+            layoutParams = LayoutParams(sz, sz).apply { marginEnd = UiKit.sdp(context, 5f) }
         }
-        btIcon = ImageView(context).apply {
+        val bt = ImageView(context).apply {
             setImageResource(R.drawable.ic_bluetooth)
-            layoutParams = LayoutParams(UiKit.dp(context, 14), UiKit.dp(context, 14)).apply { marginEnd = UiKit.dp(context, 6) }
+            val sz = UiKit.sdp(context, 13f)
+            layoutParams = LayoutParams(sz, sz).apply { marginEnd = UiKit.sdp(context, 5f) }
         }
-        gpsDot = UiKit.statusDot(context, 0xFF64748B.toInt(), 7)
-        sigRow.addView(wifiIcon)
-        sigRow.addView(btIcon)
-        sigRow.addView(gpsDot)
-        addView(sigRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        val gd = UiKit.statusDot(context, 0xFF64748B.toInt(), 7)
+        sigRow.addView(wf); sigRow.addView(bt); sigRow.addView(gd)
+        clockCluster.addView(clk)
+        clockCluster.addView(sigRow)
+        addView(clockCluster, if (isPortrait) LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT) else LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        // Flexible spacer
-        addView(View(context), LayoutParams(1, 0, 1f))
+        clockView = clk; wifiIcon = wf; btIcon = bt; gpsDot = gd
 
-        // 3 Pinned Apple CarPlay Recents Icons (Maps / Music / Phone)
-        activeIndicatorNav = UiKit.statusDot(context, 0xFFFFFFFF.toInt(), 4)
-        activeIndicatorMusic = UiKit.statusDot(context, 0xFFFFFFFF.toInt(), 4)
-        activeIndicatorPhone = UiKit.statusDot(context, 0xFFFFFFFF.toInt(), 4)
+        addView(View(context), if (isPortrait) LayoutParams(0, 1, 1f) else LayoutParams(1, 0, 1f))
 
-        navSlot = makeDockItem(R.drawable.ic_nav, 0xFF34C759.toInt(), 0xFF0A84FF.toInt(), activeIndicatorNav) { onNavigate("nav") }
-        musicSlot = makeDockItem(R.drawable.ic_music, 0xFFFF375F.toInt(), 0xFFFA2D48.toInt(), activeIndicatorMusic) { onNavigate("music") }
-        phoneSlot = makeDockItem(R.drawable.ic_phone, 0xFF32D74B.toInt(), 0xFF20A53A.toInt(), activeIndicatorPhone) { onNavigate("phone") }
+        // 3 customizable pinned squircle icons
+        val iconDp = if (isPortrait) 44 else 48
+        listOf(slots.first, slots.second, slots.third).forEachIndexed { i, key ->
+            val (iconRes, c1, c2) = slotMeta(key)
+            val indicator = UiKit.statusDot(context, 0xFFFFFFFF.toInt(), 4)
+            slotIndicators[key] = indicator
 
-        addView(navSlot)
-        addView(spacer(14))
-        addView(musicSlot)
-        addView(spacer(14))
-        addView(phoneSlot)
+            val wrap = FrameLayout(context).apply {
+                val sz = UiKit.sdp(context, (iconDp + 6).toFloat())
+                layoutParams = if (isPortrait) LayoutParams(sz, sz) else LayoutParams(LayoutParams.MATCH_PARENT, sz)
+                isClickable = true
+                setOnClickListener { onNavigate(key) }
+            }
+            val sq = UiKit.squircleIcon(context, iconRes, c1, c2, iconDp, 0.23f)
+            sq.setOnClickListener { onNavigate(key) }
+            wrap.addView(sq, FrameLayout.LayoutParams(UiKit.sdp(context, iconDp.toFloat()), UiKit.sdp(context, iconDp.toFloat()), Gravity.CENTER))
+            wrap.addView(indicator, FrameLayout.LayoutParams(UiKit.sdp(context, 5f), UiKit.sdp(context, 5f), if (isPortrait) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.START or Gravity.CENTER_VERTICAL))
+            addView(wrap)
+            if (i < 2) {
+                val gap = UiKit.sdp(context, 10f)
+                addView(View(context), if (isPortrait) LayoutParams(gap, 1) else LayoutParams(1, gap))
+            }
+        }
 
-        addView(View(context), LayoutParams(1, 0, 1f))
+        addView(View(context), if (isPortrait) LayoutParams(0, 1, 1f) else LayoutParams(1, 0, 1f))
 
-        // Bottom: Iconic CarPlay Grid / Split Dashboard button
-        gridBtn = FrameLayout(context).apply {
-            val sz = UiKit.dp(context, 50)
-            layoutParams = LayoutParams(sz, sz)
+        // Voice Assistant Mic Button
+        val btnSz = UiKit.sdp(context, 42f)
+        val mb = FrameLayout(context).apply {
+            layoutParams = if (isPortrait) LayoutParams(btnSz, btnSz).apply { marginEnd = UiKit.sdp(context, 8f) } else LayoutParams(btnSz, btnSz).apply { bottomMargin = UiKit.sdp(context, 8f) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onVoiceClick() }
+        }
+        val mi = ImageView(context).apply {
+            setImageResource(R.drawable.ic_mic)
+            val pad = UiKit.sdp(context, 10f)
+            setPadding(pad, pad, pad, pad)
+        }
+        mb.addView(mi, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        addView(mb)
+        micBtn = mb; micIcon = mi
+
+        // Grid / Split Dashboard Toggle
+        val gb = FrameLayout(context).apply {
+            layoutParams = LayoutParams(btnSz, btnSz)
             isClickable = true
             isFocusable = true
             setOnClickListener { onGridOrHome() }
         }
-        gridIcon = ImageView(context).apply {
+        val gi = ImageView(context).apply {
             setImageResource(R.drawable.ic_grid)
-            val pad = UiKit.dp(context, 12)
+            val pad = UiKit.sdp(context, 10f)
             setPadding(pad, pad, pad, pad)
         }
-        gridBtn.addView(gridIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        addView(gridBtn)
+        gb.addView(gi, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        addView(gb)
+        gridBtn = gb; gridIcon = gi
     }
-
-    private fun makeDockItem(
-        iconRes: Int,
-        topCol: Int,
-        botCol: Int,
-        indicator: View,
-        onClick: () -> Unit
-    ): FrameLayout {
-        val wrap = FrameLayout(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, UiKit.dp(context, 56))
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-        val icon = UiKit.squircleIcon(context, iconRes, topCol, botCol, 52, 0.23f)
-        icon.setOnClickListener { onClick() }
-        wrap.addView(icon, FrameLayout.LayoutParams(UiKit.dp(context, 52), UiKit.dp(context, 52), Gravity.CENTER))
-        wrap.addView(indicator, FrameLayout.LayoutParams(UiKit.dp(context, 5), UiKit.dp(context, 5), Gravity.START or Gravity.CENTER_VERTICAL))
-        return wrap
-    }
-
-    private fun spacer(dp: Int) = View(context).apply { layoutParams = LayoutParams(1, UiKit.dp(context, dp)) }
 
     fun applyState(
         p: CarPlayPalette,
+        isPortrait: Boolean,
+        slots: Triple<String, String, String>,
         clockText: String,
         activeScreen: String,
         wifiOn: Boolean,
@@ -135,45 +168,32 @@ class CarPlayDockView(
         btEnabled: Boolean,
         gpsFix: Boolean
     ) {
+        if (lastPortrait != isPortrait || lastSlots != slots) {
+            rebuild(isPortrait, slots)
+        }
         background = UiKit.roundedBg(
             fillColor = p.dockBg,
-            radiusPx = UiKit.dp(context, 24).toFloat(),
+            radiusPx = UiKit.sdp(context, 22f).toFloat(),
             strokeColor = p.dockBorder,
             strokeWidthPx = UiKit.dp(context, 1).coerceAtLeast(1)
         )
-        clockView.text = clockText
-        clockView.setTextColor(p.textPrimary)
+        clockView?.text = clockText
+        clockView?.setTextColor(p.textPrimary)
 
-        wifiIcon.setColorFilter(
-            when {
-                hasInternet -> p.positive
-                wifiOn -> p.textPrimary
-                else -> p.textMuted
-            }
-        )
-        btIcon.setColorFilter(
-            when {
-                btConnected -> p.accent
-                btEnabled -> p.textSecondary
-                else -> p.textMuted
-            }
-        )
-        gpsDot.background = UiKit.roundedBg(
-            if (gpsFix) p.positive else p.warning,
-            UiKit.dp(context, 4).toFloat()
-        )
+        wifiIcon?.setColorFilter(when { hasInternet -> p.positive; wifiOn -> p.textPrimary; else -> p.textMuted })
+        btIcon?.setColorFilter(when { btConnected -> p.accent; btEnabled -> p.textSecondary; else -> p.textMuted })
+        gpsDot?.background = UiKit.roundedBg(if (gpsFix) p.positive else p.warning, UiKit.sdp(context, 4f).toFloat())
 
-        activeIndicatorNav.visibility = if (activeScreen == "nav") View.VISIBLE else View.INVISIBLE
-        activeIndicatorMusic.visibility = if (activeScreen == "music") View.VISIBLE else View.INVISIBLE
-        activeIndicatorPhone.visibility = if (activeScreen == "phone") View.VISIBLE else View.INVISIBLE
-        activeIndicatorNav.background = UiKit.roundedBg(p.accent, 4f)
-        activeIndicatorMusic.background = UiKit.roundedBg(p.accent, 4f)
-        activeIndicatorPhone.background = UiKit.roundedBg(p.accent, 4f)
+        slotIndicators.forEach { (key, dot) ->
+            dot.visibility = if (activeScreen == key) View.VISIBLE else View.INVISIBLE
+            dot.background = UiKit.roundedBg(p.accent, 6f)
+        }
 
-        gridIcon.setImageResource(
-            if (activeScreen == "home") R.drawable.ic_grid else R.drawable.ic_dashboard
-        )
-        gridIcon.setColorFilter(p.textPrimary)
-        gridBtn.background = UiKit.ripple(UiKit.roundedBg(p.chipBg, UiKit.dp(context, 15).toFloat()), p.isDark)
+        micIcon?.setColorFilter(p.accent)
+        micBtn?.background = UiKit.ripple(UiKit.roundedBg(p.accentSoft, UiKit.sdp(context, 21f).toFloat()), p.isDark)
+
+        gridIcon?.setImageResource(if (activeScreen == "home") R.drawable.ic_grid else R.drawable.ic_dashboard)
+        gridIcon?.setColorFilter(p.textPrimary)
+        gridBtn?.background = UiKit.ripple(UiKit.roundedBg(p.chipBg, UiKit.sdp(context, 14f).toFloat()), p.isDark)
     }
 }

@@ -68,7 +68,11 @@ class ErtigaMusicController(
     fun getTracks(): List<LocalTrack> = tracks
 
     fun hasStoragePermission(): Boolean =
-        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            context.checkSelfPermission("android.permission.READ_MEDIA_AUDIO") == PackageManager.PERMISSION_GRANTED
+        } else {
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
 
     fun scanLocalLibrary() {
         if (!hasStoragePermission()) {

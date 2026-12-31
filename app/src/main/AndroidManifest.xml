@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ertigaos.headunit"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="2.0.0">
 
+    <!-- Compatible with Android 7.0 (API 24) through Android 14/15 (API 34+) aftermarket head units -->
     <uses-sdk
-        android:minSdkVersion="26"
-        android:targetSdkVersion="29" />
+        android:minSdkVersion="24"
+        android:targetSdkVersion="34" />
 
     <!-- Network for Weather (Open-Meteo), real Ertiga Wikimedia photos, and Online Radio -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -14,21 +15,36 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
-    <!-- GPS / Location (also required on Android 10 to read Wi-Fi SSID) -->
+    <!-- GPS / Location (also required on Android 8–12+ to read Wi-Fi SSID) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!-- Bluetooth status, paired device list & Android 10 audio profile queries -->
-    <uses-permission android:name="android.permission.BLUETOOTH" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- Legacy Bluetooth (Android 7–11) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
 
-    <!-- Local music library (Android 10 scoped/legacy storage) -->
+    <!-- Modern Bluetooth (Android 12+ / API 31+) — includes real ELM327 OBD-II SPP & A2DP/HFP status -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+
+    <!-- Audio / EQ / Volume / Recording for voice shortcut -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Local music library & wallpapers across Android 7–14+ -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
-    <!-- Phone dashboard shortcuts & optional recent calls preview -->
+    <!-- Phone dashboard shortcuts & optional hands-free status -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -36,15 +52,67 @@
     <!-- Optional system screen brightness control -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
-    <!-- Optional automatic launch on TS7 head unit boot -->
+    <!-- Optional automatic launch on head unit ignition/boot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Hardware features are marked non-required so app installs on all TS7 variants -->
+    <!-- All hardware features are non-required so ERtiga OS installs on EVERY aftermarket display -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Android 11+ (API 30+) package visibility for launching maps, music, CarPlay bridges & OEM apps -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VOICE_COMMAND" />
+        </intent>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.waze" />
+        <package android:name="com.mmi.maps" />
+        <package android:name="com.here.app.maps" />
+        <package android:name="net.osmand" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.jio.media.jiobeats" />
+        <package android:name="org.videolan.vlc" />
+        <package android:name="com.maxmpz.audioplayer" />
+        <package android:name="com.syu.radio" />
+        <package android:name="com.syu.bt" />
+        <package android:name="com.syu.eq" />
+        <package android:name="com.syu.canbus" />
+        <package android:name="com.zjinnova.zlink" />
+        <package android:name="com.suding.speedplay" />
+        <package android:name="cn.manstep.phonlink" />
+        <package android:name="gb.xxy.hr" />
+        <package android:name="com.tw.radio" />
+        <package android:name="com.ts.mainui" />
+        <package android:name="com.microntek.radio" />
+        <package android:name="com.xyauto.radio" />
+    </queries>
+
+    <supports-screens
+        android:anyDensity="true"
+        android:largeScreens="true"
+        android:normalScreens="true"
+        android:resizeable="true"
+        android:smallScreens="true"
+        android:xlargeScreens="true" />
 
     <application
         android:name=".ErtigaApp"
@@ -54,20 +122,22 @@
         android:label="@string/app_name"
         android:largeHeap="false"
         android:requestLegacyExternalStorage="true"
+        android:resizeableActivity="true"
         android:roundIcon="@drawable/ic_launcher_ertiga"
         android:supportsRtl="false"
         android:theme="@style/Theme.ErtigaOS"
         android:usesCleartextTraffic="true">
 
-        <!-- Main Car Head Unit Launcher Activity (locked landscape for 1280x720 TS7) -->
+        <!-- Universal Car Head Unit Launcher Activity (supports landscape, ultrawide, 2K & Tesla portrait) -->
         <activity
             android:name=".MainActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"
             android:excludeFromRecents="false"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape"
+            android:resizeableActivity="true"
+            android:screenOrientation="unspecified"
             android:stateNotNeeded="true"
             android:windowSoftInputMode="adjustNothing">
 
@@ -84,15 +154,17 @@
             </intent-filter>
         </activity>
 
-        <!-- Boot receiver for optional auto-start on head unit ignition/boot -->
+        <!-- Boot receiver for optional auto-start on head unit ignition/boot (many vendor broadcasts) -->
         <receiver
             android:name=".receivers.BootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter android:priority="500">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </receiver>

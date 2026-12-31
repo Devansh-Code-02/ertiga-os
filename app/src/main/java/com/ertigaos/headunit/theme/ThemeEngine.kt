@@ -3,6 +3,7 @@ package com.ertigaos.headunit.theme
 import android.graphics.Color
 import com.ertigaos.headunit.data.ErtigaCatalog
 import com.ertigaos.headunit.data.PrefsManager
+import com.ertigaos.headunit.services.DayNightHelper
 
 data class CarPlayPalette(
     val id: String,
@@ -37,11 +38,22 @@ object ThemeEngine {
         "carplay_light" to "CarPlay Light",
         "premium_black" to "Premium Black",
         "blue_luxury" to "Blue Luxury",
-        "silver_metallic" to "Silver Theme"
+        "silver_metallic" to "Silver Theme",
+        "sunset_warm" to "Sunset Night"
     )
 
-    fun resolve(prefs: PrefsManager): CarPlayPalette {
-        val base = when (prefs.themeId) {
+    fun resolve(prefs: PrefsManager, gpsLat: Double? = null, gpsLon: Double? = null): CarPlayPalette {
+        val effectiveId = if (prefs.autoDayNight) {
+            if (DayNightHelper.isNightTime(gpsLat, gpsLon)) {
+                if (prefs.themeId == "carplay_light" || prefs.themeId == "silver_metallic") "carplay_dark" else prefs.themeId
+            } else {
+                if (prefs.themeId == "carplay_dark" || prefs.themeId == "premium_black" || prefs.themeId == "sunset_warm") "carplay_light" else prefs.themeId
+            }
+        } else {
+            prefs.themeId
+        }
+
+        val base = when (effectiveId) {
             "carplay_light" -> CarPlayPalette(
                 id = "carplay_light",
                 name = "CarPlay Light",
@@ -142,7 +154,32 @@ object ThemeEngine {
                 chipBg = 0x18111827,
                 photoScrim = 0x99DDE3EB.toInt()
             )
-            else -> CarPlayPalette( // CarPlay Dark (default)
+            "sunset_warm" -> CarPlayPalette(
+                id = "sunset_warm",
+                name = "Sunset Night",
+                isDark = true,
+                bgTop = 0xFF140D09.toInt(),
+                bgBottom = 0xFF0A0605.toInt(),
+                dockBg = 0xEB1B120D.toInt(),
+                dockBorder = 0x2EFF9F0A,
+                cardBg = 0xDF221712.toInt(),
+                cardBgAlt = 0xDF2B1D16.toInt(),
+                cardBorder = 0x26FFB340,
+                textPrimary = 0xFFFFF4E6.toInt(),
+                textSecondary = 0xFFD6B99B.toInt(),
+                textMuted = 0xFF9C8066.toInt(),
+                accent = 0xFFFF9F0A.toInt(),
+                accentSoft = 0x33FF9F0A,
+                positive = 0xFF4ADE80.toInt(),
+                warning = 0xFFFBBF24.toInt(),
+                danger = 0xFFFB7185.toInt(),
+                mapBg = 0xFF17100C.toInt(),
+                mapRoad = 0xFF3E2D22.toInt(),
+                mapRoadMinor = 0xFF241A13.toInt(),
+                chipBg = 0x24FFB340,
+                photoScrim = 0xB80E0805.toInt()
+            )
+            else -> CarPlayPalette(
                 id = "carplay_dark",
                 name = "CarPlay Dark",
                 isDark = true,
@@ -178,13 +215,8 @@ object ThemeEngine {
         val g = Color.green(raw)
         val b = Color.blue(raw)
         val lum = (0.299 * r + 0.587 * g + 0.114 * b)
-        // Avoid unreadable white-on-white or black-on-black accents
         val safeAccent = when {
-            base.isDark && lum < 55 -> Color.rgb(
-                (r + 120).coerceAtMost(255),
-                (g + 120).coerceAtMost(255),
-                (b + 120).coerceAtMost(255)
-            )
+            base.isDark && lum < 55 -> Color.rgb((r + 120).coerceAtMost(255), (g + 120).coerceAtMost(255), (b + 120).coerceAtMost(255))
             !base.isDark && lum > 215 -> base.accent
             else -> raw
         }

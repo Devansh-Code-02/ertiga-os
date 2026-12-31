@@ -386,22 +386,23 @@ object GalleryAndSettingsScreens {
     fun buildSettings(ctx: Context, s: UiState, host: ScreenHost): View {
         val p = s.palette
         val wrap = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(DashboardScreens.screenHeader(ctx, p, "Settings", "ERtiga OS v1.0.0 · Optimized for TS7 Android 10 (1280×720)") {
+        wrap.addView(DashboardScreens.screenHeader(ctx, p, "Settings", "ERtiga OS v2.0.0 Universal · ${s.headUnit.platform} · ${s.display.label}") {
             host.navigate("home")
         })
 
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val gap = UiKit.dp(ctx, 12)
+        val gap = UiKit.sdp(ctx, 12f)
 
         val tabs = listOf(
             "general" to "General",
             "display" to "Display",
             "theme" to "Themes",
+            "dock" to "Dock Slots",
             "wallpaper" to "Wallpaper",
-            "gps" to "GPS",
+            "gps" to "GPS & Speed",
             "bt" to "Bluetooth",
             "wifi" to "Wi-Fi",
-            "music" to "Music",
+            "music" to "Audio & EQ",
             "startup" to "Startup",
             "perms" to "Permissions",
             "about" to "About"
@@ -413,24 +414,24 @@ object GalleryAndSettingsScreens {
         }
         val tabCol = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 8), UiKit.dp(ctx, 8), UiKit.dp(ctx, 8))
+            setPadding(UiKit.sdp(ctx, 8f), UiKit.sdp(ctx, 8f), UiKit.sdp(ctx, 8f), UiKit.sdp(ctx, 8f))
         }
         tabs.forEach { (id, lbl) ->
             val sel = id == selectedSettingsTab
-            tabCol.addView(UiKit.text(ctx, lbl, 13.5f, if (sel) Color.WHITE else p.textPrimary, bold = sel).apply {
-                background = UiKit.ripple(UiKit.roundedBg(if (sel) p.accent else 0x00000000, UiKit.dp(ctx, 12).toFloat()), if (sel) true else p.isDark)
-                setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10))
+            tabCol.addView(UiKit.text(ctx, lbl, 13f, if (sel) Color.WHITE else p.textPrimary, bold = sel).apply {
+                background = UiKit.ripple(UiKit.roundedBg(if (sel) p.accent else 0x00000000, UiKit.sdp(ctx, 12f).toFloat()), if (sel) true else p.isDark)
+                setPadding(UiKit.sdp(ctx, 12f), UiKit.sdp(ctx, 9f), UiKit.sdp(ctx, 12f), UiKit.sdp(ctx, 9f))
                 isClickable = true
                 setOnClickListener { selectedSettingsTab = id; host.navigate("settings") }
             })
         }
         tabScroll.addView(tabCol)
-        row.addView(tabScroll, LinearLayout.LayoutParams(UiKit.dp(ctx, 178), LinearLayout.LayoutParams.MATCH_PARENT).apply { marginEnd = gap })
+        row.addView(tabScroll, LinearLayout.LayoutParams(UiKit.sdp(ctx, 160f), LinearLayout.LayoutParams.MATCH_PARENT).apply { marginEnd = gap })
 
         val detailScroll = ScrollView(ctx).apply { background = UiKit.card(ctx, p, 24f) }
         val detail = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(UiKit.dp(ctx, 20), UiKit.dp(ctx, 18), UiKit.dp(ctx, 20), UiKit.dp(ctx, 18))
+            setPadding(UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 16f), UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 16f))
         }
 
         when (selectedSettingsTab) {
@@ -445,32 +446,63 @@ object GalleryAndSettingsScreens {
                 detail.addView(toggleRow(ctx, p, "24-Hour Clock", if (s.prefs.use24Hour) "Enabled" else "12-Hour AM/PM") {
                     s.prefs.use24Hour = !s.prefs.use24Hour; host.navigate("settings")
                 })
-                detail.addView(UiKit.text(ctx, "Dashboard Layout", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 6)) })
-                val lr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                detail.addView(UiKit.text(ctx, "Dashboard Layout", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 10f), 0, UiKit.sdp(ctx, 6f)) })
+                val lr = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+                val lrIn = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 listOf("classic" to "CarPlay Classic", "balanced" to "50/50 Split", "media_focus" to "Media Focus").forEach { (id, lbl) ->
-                    lr.addView(chip(ctx, p, lbl, s.prefs.dashboardLayout == id) { s.prefs.dashboardLayout = id; host.navigate("settings") })
+                    lrIn.addView(chip(ctx, p, lbl, s.prefs.dashboardLayout == id) { s.prefs.dashboardLayout = id; host.navigate("settings") })
                 }
+                lr.addView(lrIn)
                 detail.addView(lr)
+                detail.addView(actionBtn(ctx, p, "Open Head Unit Hub (${s.headUnit.platform})") { host.navigate("hub") })
             }
             "display" -> {
-                detail.addView(secTitle(ctx, p, "Display & Icons"))
-                detail.addView(UiKit.text(ctx, "App Icon Size", 12f, p.textSecondary, bold = true).apply { setPadding(0, 0, 0, UiKit.dp(ctx, 6)) })
+                detail.addView(secTitle(ctx, p, "Universal Display & Orientation"))
+                detail.addView(UiKit.text(ctx, "Screen Orientation", 12f, p.textSecondary, bold = true).apply { setPadding(0, 0, 0, UiKit.sdp(ctx, 6f)) })
+                val orScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+                val orRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                listOf("auto" to "Auto", "landscape" to "Landscape", "rev_landscape" to "Rev Landscape", "portrait" to "Portrait (Tesla)").forEach { (id, lbl) ->
+                    orRow.addView(chip(ctx, p, lbl, s.prefs.orientationMode == id) { s.prefs.orientationMode = id; host.onOrientationChanged() })
+                }
+                orScroll.addView(orRow)
+                detail.addView(orScroll)
+
+                detail.addView(UiKit.text(ctx, "UI Scale (fixes wrong factory LCD DPI)", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 10f), 0, UiKit.sdp(ctx, 6f)) })
+                val scRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                listOf(0.85f to "85%", 1.0f to "100%", 1.15f to "115%", 1.30f to "130%").forEach { (sc, lbl) ->
+                    scRow.addView(chip(ctx, p, lbl, kotlin.math.abs(s.prefs.uiScaleOverride - sc) < 0.04f) {
+                        s.prefs.uiScaleOverride = sc; host.onUiScaleChanged()
+                    })
+                }
+                detail.addView(scRow)
+
+                detail.addView(UiKit.text(ctx, "App Icon Size", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 10f), 0, UiKit.sdp(ctx, 6f)) })
                 val ir = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-                listOf("compact" to "Compact (68dp)", "standard" to "Standard (80dp)", "large" to "Large (92dp)").forEach { (id, lbl) ->
+                listOf("compact" to "Compact", "standard" to "Standard", "large" to "Large").forEach { (id, lbl) ->
                     ir.addView(chip(ctx, p, lbl, s.prefs.iconSizeMode == id) { s.prefs.iconSizeMode = id; host.navigate("settings") })
                 }
                 detail.addView(ir)
-                detail.addView(UiKit.text(ctx, "Clock Style", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 6)) })
-                val cr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-                listOf("minimal" to "Minimal", "led" to "LED", "classic" to "Classic", "compact" to "Compact").forEach { (id, lbl) ->
-                    cr.addView(chip(ctx, p, lbl, s.prefs.clockStyle == id) { s.prefs.clockStyle = id; host.navigate("settings") })
-                }
-                detail.addView(cr)
+
+                detail.addView(UiKit.text(ctx, "Night Anti-Glare Dimmer (${(s.prefs.nightDimAlpha * 100).toInt()}%)", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 12f), 0, UiKit.sdp(ctx, 4f)) })
+                detail.addView(SeekBar(ctx).apply {
+                    max = 55
+                    progress = (s.prefs.nightDimAlpha * 100f).toInt().coerceIn(0, 55)
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, v: Int, fromUser: Boolean) {
+                            if (fromUser) host.onNightDimChanged(v / 100f)
+                        }
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    })
+                })
                 detail.addView(actionBtn(ctx, p, "System Display Settings") { host.openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) })
                 detail.addView(actionBtn(ctx, p, "Allow System Brightness Write Access") { host.openWriteSettings() })
             }
             "theme" -> {
                 detail.addView(secTitle(ctx, p, "Themes (No Restart Needed)"))
+                detail.addView(toggleRow(ctx, p, "Auto Solar Day / Night Mode", if (s.prefs.autoDayNight) "Active (GPS / Time)" else "Manual") {
+                    s.prefs.autoDayNight = !s.prefs.autoDayNight; host.onThemeChanged()
+                })
                 ThemeEngine.allThemes.forEach { (id, name) ->
                     detail.addView(toggleRow(ctx, p, name, if (s.prefs.themeId == id) "Active" else "Tap to apply") {
                         s.prefs.themeId = id; host.onThemeChanged()
@@ -479,6 +511,23 @@ object GalleryAndSettingsScreens {
                 detail.addView(toggleRow(ctx, p, "Sync Accent to Ertiga Paint Colour", if (s.prefs.syncAccentToPaint) "On" else "Off") {
                     s.prefs.syncAccentToPaint = !s.prefs.syncAccentToPaint; host.onThemeChanged()
                 })
+            }
+            "dock" -> {
+                detail.addView(secTitle(ctx, p, "Customize CarPlay Dock Slots"))
+                val choices = listOf("nav", "music", "phone", "radio", "vehicle", "obd", "gallery", "weather", "carplay")
+                listOf(1 to s.prefs.dockSlot1, 2 to s.prefs.dockSlot2, 3 to s.prefs.dockSlot3).forEach { (idx, cur) ->
+                    detail.addView(UiKit.text(ctx, "Slot $idx (currently: ${cur.uppercase()})", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 8f), 0, UiKit.sdp(ctx, 4f)) })
+                    val hs = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+                    val hr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                    choices.forEach { key ->
+                        hr.addView(chip(ctx, p, key.replaceFirstChar { it.uppercase() }, key == cur) {
+                            when (idx) { 1 -> s.prefs.dockSlot1 = key; 2 -> s.prefs.dockSlot2 = key; else -> s.prefs.dockSlot3 = key }
+                            host.onDockSideChanged()
+                        })
+                    }
+                    hs.addView(hr)
+                    detail.addView(hs)
+                }
             }
             "wallpaper" -> {
                 detail.addView(secTitle(ctx, p, "Wallpaper & Ertiga Photos"))
@@ -494,16 +543,24 @@ object GalleryAndSettingsScreens {
                 detail.addView(actionBtn(ctx, p, "Clear Cached Photos") { host.onClearPhotoCache() })
             }
             "gps" -> {
-                detail.addView(secTitle(ctx, p, "GPS & Navigation"))
+                detail.addView(secTitle(ctx, p, "GPS & Overspeed Alert"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "GPS Status", s.gps.statusText))
+                detail.addView(UiKit.text(ctx, "Overspeed Chime (real GPS speed)", 12f, p.textSecondary, bold = true).apply { setPadding(0, UiKit.sdp(ctx, 10f), 0, UiKit.sdp(ctx, 6f)) })
+                val osRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                listOf(0 to "Off", 80 to "80 km/h", 100 to "100 km/h", 120 to "120 km/h").forEach { (kmh, lbl) ->
+                    osRow.addView(chip(ctx, p, lbl, s.prefs.overspeedAlertKmh == kmh) { s.prefs.overspeedAlertKmh = kmh; host.navigate("settings") })
+                }
+                detail.addView(osRow)
                 detail.addView(actionBtn(ctx, p, "Open Android Location Settings") { host.openSystemSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS) })
                 detail.addView(actionBtn(ctx, p, "Request Location Permission") { host.requestPermissionsNow() })
                 detail.addView(actionBtn(ctx, p, "Reset Trip Odometer") { host.onResetTrip() })
             }
             "bt" -> {
-                detail.addView(secTitle(ctx, p, "Bluetooth"))
+                detail.addView(secTitle(ctx, p, "Bluetooth & OBD-II"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Status", s.bt.statusText))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Paired Devices", "${s.bt.pairedDevices.size}"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "OBD-II Adapter", s.obd.statusText))
+                detail.addView(actionBtn(ctx, p, "Open OBD-II Live Diagnostics") { host.navigate("obd") })
                 detail.addView(actionBtn(ctx, p, "Open Android Bluetooth Settings") { host.openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS) })
             }
             "wifi" -> {
@@ -514,9 +571,11 @@ object GalleryAndSettingsScreens {
                 detail.addView(actionBtn(ctx, p, "Open Android Wi-Fi Settings") { host.openSystemSettings(Settings.ACTION_WIFI_SETTINGS) })
             }
             "music" -> {
-                detail.addView(secTitle(ctx, p, "Music & Audio"))
+                detail.addView(secTitle(ctx, p, "Music, Volume & Equalizer"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Active Source", s.media.source))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Local Tracks", "${s.media.localCount}"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "EQ Preset", s.prefs.eqPreset))
+                detail.addView(actionBtn(ctx, p, "Open Sound & Equalizer Mixer") { host.navigate("audio") })
                 detail.addView(actionBtn(ctx, p, "Rescan Local Music Library") { host.onScanMusic() })
                 detail.addView(actionBtn(ctx, p, "Enable Now Playing Sync (Notification Access)") { host.openNotificationListenerSettings() })
                 detail.addView(actionBtn(ctx, p, "Android Sound & Volume Settings") { host.openSystemSettings(Settings.ACTION_SOUND_SETTINGS) })
@@ -547,13 +606,14 @@ object GalleryAndSettingsScreens {
             }
             "about" -> {
                 detail.addView(secTitle(ctx, p, "About ERtiga OS"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "1.0.0 (Android 10 / API 29)"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Target Display", "1280 × 720 Landscape"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "RAM Profile", "Optimized for 2GB–3GB TS7"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Runtime", "Native Kotlin + Android Framework"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "2.0.0 Universal (API 24–34+)"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Detected Platform", s.headUnit.platform))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Display Profile", s.display.label))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Memory", host.getSystemMemoryInfo()))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Runtime", "Native Kotlin + Zero Bloat"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Photo Credits", "Wikimedia Commons (CC / PD)"))
-                detail.addView(UiKit.text(ctx, "Designed specifically for the Maruti Suzuki Ertiga. Independent aftermarket dashboard inspired by Apple CarPlay. Not affiliated with Apple Inc. or Maruti Suzuki India Ltd.", 11.5f, p.textMuted).apply {
-                    setPadding(0, UiKit.dp(ctx, 12), 0, 0)
+                detail.addView(UiKit.text(ctx, "Universal aftermarket Apple CarPlay-inspired interface built for the Maruti Suzuki Ertiga. Compatible with TS7/TS10/TS18, FYT/SYU, MTK 8227L/AC8257, Rockchip PX3/PX5/PX6, Allwinner, Qualcomm & Tesla portrait displays.", 11.5f, p.textMuted).apply {
+                    setPadding(0, UiKit.sdp(ctx, 12f), 0, 0)
                 })
             }
         }
