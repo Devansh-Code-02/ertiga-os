@@ -627,8 +627,8 @@ object GalleryAndSettingsScreens {
             }
             "about" -> {
                 detail.addView(secTitle(ctx, p, "About ERtiga OS"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "2.1.0 Deluxe Universal (API 24–34+)"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Bundled Pack", "10 HD Wallpapers · 8 WAV Chimes · 90 Cities"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "3.0.0 Liquid Glass Universal (API 24–34+)"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Bundled Pack", "12 HD Wallpapers · 8 WAV Chimes · 90 Cities"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Detected Platform", s.headUnit.platform))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Display Profile", s.display.label))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Memory", host.getSystemMemoryInfo()))

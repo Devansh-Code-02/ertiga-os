@@ -476,6 +476,7 @@ class MainActivity : Activity(), ScreenHost {
             "settings" -> GalleryAndSettingsScreens.buildSettings(this, state, this)
             else -> DashboardScreens.buildHome(this, state, this)
         }
+        bottomBar.visibility = if (activeScreen == "home") View.GONE else View.VISIBLE
         contentFrame.removeAllViews()
         if (animate) {
             view.alpha = 0f
@@ -806,6 +807,9 @@ class MainActivity : Activity(), ScreenHost {
 
     override fun onThemeChanged() {
         palette = ThemeEngine.resolve(prefs, if (gpsState.hasFix) gpsState.latitude else null, if (gpsState.hasFix) gpsState.longitude else null)
+        if (prefs.selectedWallpaperId == "liquid_glass_dark" || prefs.selectedWallpaperId == "liquid_glass_light") {
+            prefs.selectedWallpaperId = if (palette.isDark) "liquid_glass_dark" else "liquid_glass_light"
+        }
         refreshBackground()
         updateChrome()
         renderScreen(animate = false)

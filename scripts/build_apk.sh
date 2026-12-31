@@ -17,7 +17,7 @@ PLATFORM_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
 GRADLE_LIB="/usr/share/gradle-8.8/lib"
 KOTLIN_STDLIB="$GRADLE_LIB/kotlin-stdlib-1.9.22.jar"
 
-OUT_APK="$DIST_DIR/ErtigaOS-v2.1.0-deluxe-universal.apk"
+OUT_APK="$DIST_DIR/ErtigaOS-v3.0.0-liquid-glass.apk"
 KEYSTORE="$ROOT_DIR/keystore/ertigaos-debug.jks"
 
 rm -rf "$BUILD_DIR"

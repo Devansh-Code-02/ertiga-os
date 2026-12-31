@@ -187,7 +187,7 @@ class PrefsManager(context: Context) {
 
     // Bundled HD CarPlay / Ertiga wallpapers & automotive sound pack (v2.1.0)
     var selectedWallpaperId: String
-        get() = prefs.getString("bundled_wp_id", "carplay_obsidian") ?: "carplay_obsidian"
+        get() = prefs.getString("bundled_wp_id", "liquid_glass_dark") ?: "liquid_glass_dark"
         set(v) = prefs.edit().putString("bundled_wp_id", v).apply()
 
     var soundEffectsEnabled: Boolean

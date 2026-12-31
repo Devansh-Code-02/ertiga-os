@@ -155,7 +155,7 @@ object DashboardScreens {
     private fun buildMapHeroCard(ctx: Context, s: UiState, host: ScreenHost): View {
         val p = s.palette
         val frame = FrameLayout(ctx).apply {
-            background = UiKit.card(ctx, p, 24f)
+            background = UiKit.card(ctx, p, 28f)
             clipToOutline = true
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         }
@@ -166,160 +166,225 @@ object DashboardScreens {
         }
         frame.addView(mapCanvas, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // Top floating CarPlay navigation pill + Digital Clock/Date badge
-        val topRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 14), UiKit.dp(ctx, 14), 0)
-        }
-
-        val navPill = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = UiKit.ripple(UiKit.roundedBg(p.cardBg, UiKit.dp(ctx, 18).toFloat(), p.cardBorder, 1), p.isDark)
-            setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 8), UiKit.dp(ctx, 14), UiKit.dp(ctx, 8))
+        // Tapping map opens Google Maps
+        val mapClickLayer = View(ctx).apply {
             isClickable = true
             setOnClickListener { host.launchGoogleMaps() }
         }
-        val arrowIv = ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_nav)
-            setColorFilter(p.accent)
-            layoutParams = LinearLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20)).apply { marginEnd = UiKit.dp(ctx, 8) }
-        }
-        val navTextCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        navTextCol.addView(UiKit.text(ctx, "Google Maps", 13.5f, p.textPrimary, bold = true, singleLine = true))
-        navTextCol.addView(UiKit.text(ctx, s.gps.statusText, 11f, if (s.gps.hasFix) p.positive else p.textSecondary, singleLine = true))
-        navPill.addView(arrowIv)
-        navPill.addView(navTextCol)
-        topRow.addView(navPill, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = UiKit.dp(ctx, 10)
-        })
+        frame.addView(mapClickLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // Live Speed Pill (shows real speed or honest --)
-        val spdUnit = if (s.prefs.speedUnitMph) "mph" else "km/h"
-        val spdVal = s.gps.speedKmh?.let { if (s.prefs.speedUnitMph) (it * 0.621371f).toInt().toString() else it.toInt().toString() } ?: "--"
-        val speedPill = LinearLayout(ctx).apply {
+        // Exact Apple CarPlay White Speed Limit / Live Speed Sign (top-right corner!)
+        val signNum = if (s.gps.speedKmh != null) {
+            val v = if (s.prefs.speedUnitMph) s.gps.speedKmh * 0.621371f else s.gps.speedKmh
+            v.toInt().toString()
+        } else if (s.prefs.overspeedAlertKmh > 0) {
+            s.prefs.overspeedAlertKmh.toString()
+        } else "--"
+        val signLabel = if (s.gps.speedKmh != null) {
+            if (s.prefs.speedUnitMph) "MPH" else "KM/H"
+        } else "LIMIT"
+
+        val speedSign = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = UiKit.roundedBg(if (s.overspeedActive) p.danger else p.cardBg, UiKit.sdp(ctx, 18f).toFloat(), p.cardBorder, 1)
-            setPadding(UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 6f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 6f))
+            background = UiKit.roundedBg(
+                if (s.overspeedActive) p.danger else 0xF7FFFFFF.toInt(),
+                UiKit.sdp(ctx, 10f).toFloat(),
+                if (s.overspeedActive) Color.WHITE else 0xFF1F2937.toInt(),
+                UiKit.dp(ctx, 2)
+            )
+            setPadding(UiKit.sdp(ctx, 10f), UiKit.sdp(ctx, 6f), UiKit.sdp(ctx, 10f), UiKit.sdp(ctx, 6f))
             isClickable = true
             setOnClickListener { host.navigate("vehicle") }
         }
-        speedPill.addView(UiKit.text(ctx, spdVal, 20f, if (s.overspeedActive) Color.WHITE else p.textPrimary, bold = true, tabular = true))
-        speedPill.addView(UiKit.text(ctx, if (s.overspeedActive) "SLOW!" else spdUnit, 10f, if (s.overspeedActive) Color.WHITE else p.textSecondary, bold = true))
-        topRow.addView(speedPill)
+        speedSign.addView(UiKit.text(ctx, if (s.gps.speedKmh != null) "SPEED" else "SPEED", 8f, if (s.overspeedActive) Color.WHITE else 0xFF111827.toInt(), bold = true))
+        speedSign.addView(UiKit.text(ctx, signLabel, 7.5f, if (s.overspeedActive) Color.WHITE else 0xFF374151.toInt(), bold = true))
+        speedSign.addView(UiKit.text(ctx, signNum, 22f, if (s.overspeedActive) Color.WHITE else 0xFF111827.toInt(), bold = true, tabular = true))
+        frame.addView(speedSign, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, UiKit.sdp(ctx, 16f), UiKit.sdp(ctx, 16f), 0)
+        })
 
-        frame.addView(topRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-
-        // Bottom overlay bar: Big digital clock + Date + quick Nav buttons
-        val bottomOverlay = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = UiKit.gradientBg(
-                0x00000000,
-                if (p.isDark) 0xD90A0D14.toInt() else 0xD9E9EEF5.toInt(),
-                0f,
-                orientation = android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM
-            )
-            setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 22), UiKit.dp(ctx, 16), UiKit.dp(ctx, 14))
-        }
-
-        val clockRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            isClickable = true
-            setOnClickListener { host.navigate("clock") }
-        }
+        // Exact WWDC26 bottom translucent floating ETA / Trip / Clock glass pill bar
         val timeFmt = SimpleDateFormat(if (s.prefs.use24Hour) "HH:mm" else "h:mm", Locale.getDefault())
-        val amPmFmt = SimpleDateFormat("a", Locale.getDefault())
-        val dateFmt = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
-        val now = Date()
-
-        clockRow.addView(UiKit.text(ctx, timeFmt.format(now), 38f, p.textPrimary, bold = true, tabular = true))
-        if (!s.prefs.use24Hour) {
-            clockRow.addView(UiKit.text(ctx, amPmFmt.format(now), 13f, p.textSecondary, bold = true).apply {
-                setPadding(UiKit.dp(ctx, 6), 0, 0, UiKit.dp(ctx, 6))
-            })
-        }
-        clockRow.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-        val dateCol = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-        }
-        dateCol.addView(UiKit.text(ctx, dateFmt.format(now), 12.5f, p.textPrimary, bold = true, singleLine = true))
-        if (s.gps.hasFix) {
-            dateCol.addView(
-                UiKit.text(
-                    ctx,
-                    String.format(Locale.US, "%.4f, %.4f", s.gps.latitude, s.gps.longitude),
-                    11f, p.textSecondary, tabular = true, singleLine = true
-                )
-            )
-        } else {
-            dateCol.addView(UiKit.text(ctx, "Tap Navigate for Maps", 11f, p.textSecondary, singleLine = true))
-        }
-        clockRow.addView(dateCol)
-        bottomOverlay.addView(clockRow)
-
-        val btnRow = LinearLayout(ctx).apply {
+        val nowStr = timeFmt.format(Date())
+        val tripStr = String.format(Locale.US, "%.1f km", s.gps.tripDistanceKm)
+        val statusPill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, UiKit.dp(ctx, 10), 0, 0)
+            gravity = Gravity.CENTER
+            background = UiKit.ripple(UiKit.card(ctx, p, 22f, alt = true), p.isDark)
+            setPadding(UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 10f), UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 10f))
+            isClickable = true
+            setOnClickListener { host.navigate("nav") }
         }
-        btnRow.addView(
-            UiKit.pillButton(ctx, "Navigate", R.drawable.ic_nav, p.accent, Color.WHITE, true, 40) {
-                host.launchGoogleMaps()
-            },
-            LinearLayout.LayoutParams(0, UiKit.dp(ctx, 40), 1f).apply { marginEnd = UiKit.dp(ctx, 8) }
-        )
-        btnRow.addView(
-            UiKit.pillButton(ctx, "GPS Info", R.drawable.ic_gps, p.chipBg, p.textPrimary, p.isDark, 40) {
-                host.navigate("nav")
-            },
-            LinearLayout.LayoutParams(0, UiKit.dp(ctx, 40), 1f)
-        )
-        bottomOverlay.addView(btnRow)
+        statusPill.addView(UiKit.text(ctx, nowStr, 15f, p.textPrimary, bold = true, tabular = true))
+        statusPill.addView(UiKit.text(ctx, "   ·   ", 14f, p.textMuted, bold = true))
+        statusPill.addView(UiKit.text(ctx, if (s.gps.hasFix) "GPS Live" else "Tap for Maps", 14f, if (s.gps.hasFix) p.positive else p.textSecondary, bold = true, singleLine = true))
+        statusPill.addView(UiKit.text(ctx, "   ·   ", 14f, p.textMuted, bold = true))
+        statusPill.addView(UiKit.text(ctx, tripStr, 15f, p.textPrimary, bold = true, tabular = true))
+        frame.addView(statusPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            setMargins(UiKit.sdp(ctx, 14f), 0, UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 14f))
+        })
 
-        frame.addView(bottomOverlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         return frame
     }
 
     private fun buildRightStack(ctx: Context, s: UiState, host: ScreenHost): View {
-        val col = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
+        val p = s.palette
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val gap = UiKit.sdp(ctx, 12f)
+
+        // CARD 1 (Top): Light mode = 3 circular pastel quick buttons (Screenshot 1)
+        //               Dark mode  = Clean GPS / Weather banner (Screenshot 2)
+        val topCard = if (!p.isDark) {
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                background = UiKit.card(ctx, p, 26f)
+                setPadding(UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 12f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 12f))
+                addView(circleShortcut(ctx, p, R.drawable.ic_nav, 0xFF9C7A56.toInt(), "Maps") { host.launchGoogleMaps() },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(circleShortcut(ctx, p, R.drawable.ic_car, 0xFF5BC0EB.toInt(), "Ertiga") { host.navigate("gallery") },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(circleShortcut(ctx, p, R.drawable.ic_pin, 0xFFFF3B30.toInt(), "Parked") { host.navigate("utilities") },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+        } else {
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = UiKit.ripple(UiKit.card(ctx, p, 26f), true)
+                setPadding(UiKit.sdp(ctx, 20f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 20f), UiKit.sdp(ctx, 14f))
+                isClickable = true
+                setOnClickListener { host.navigate("weather") }
+                val icon = ImageView(ctx).apply {
+                    setImageResource(if (s.gps.hasFix) R.drawable.ic_nav else R.drawable.ic_weather)
+                    setColorFilter(p.textPrimary)
+                    val sz = UiKit.sdp(ctx, 32f)
+                    layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = UiKit.sdp(ctx, 16f) }
+                }
+                val tCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                val headline = if (s.weather.available) "${s.weather.tempC}°C  ·  ${s.weather.condition}" else s.gps.statusText
+                val sub = if (s.gps.hasFix) String.format(Locale.US, "GPS %.4f, %.4f", s.gps.latitude, s.gps.longitude) else "Tap to refresh weather · ${s.prefs.homeCityName}"
+                tCol.addView(UiKit.text(ctx, headline, 21f, p.textPrimary, bold = true, singleLine = true))
+                tCol.addView(UiKit.text(ctx, sub, 13f, p.textSecondary, singleLine = true).apply { setPadding(0, UiKit.sdp(ctx, 4f), 0, 0) })
+                addView(icon)
+                addView(tCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
         }
-        val gap = UiKit.dp(ctx, 12)
+        col.addView(topCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = gap })
 
-        // 1. Now Playing Card (exact CarPlay top-right card!)
-        col.addView(
-            buildMediaCard(ctx, s, host),
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.44f).apply {
-                bottomMargin = gap
-            }
-        )
+        // CARD 2 (Middle): Exact Minimal Liquid Glass Media Card (both screenshots!)
+        col.addView(buildLiquidMediaCard(ctx, s, host), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { bottomMargin = gap })
 
-        // 2. Ertiga + Weather Card (middle-right)
-        val midRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        midRow.addView(
-            buildErtigaMiniCard(ctx, s, host),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.56f).apply { marginEnd = gap }
-        )
-        midRow.addView(
-            buildWeatherMiniCard(ctx, s, host),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.44f)
-        )
-        col.addView(
-            midRow,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.30f).apply {
-                bottomMargin = gap
-            }
-        )
+        // CARD 3 (Bottom): Clean Date / Ertiga Vehicle / Quick Control Card (both screenshots!)
+        val gen = ErtigaCatalog.findGeneration(s.prefs.selectedGenId)
+        val dayShort = SimpleDateFormat("EEE", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault())
+        val dayNum = SimpleDateFormat("d", Locale.getDefault()).format(Date())
 
-        // 3. Quick Connectivity & Brightness Strip (bottom-right)
-        col.addView(
-            buildQuickStatusCard(ctx, s, host),
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.26f)
-        )
+        val bottomCard = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiKit.ripple(UiKit.card(ctx, p, 26f), p.isDark)
+            setPadding(UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 14f))
+            isClickable = true
+            setOnClickListener { host.navigate("gallery") }
+        }
+        val dateBadge = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = UiKit.roundedBg(if (p.isDark) 0xFF141824.toInt() else 0xF5FFFFFF.toInt(), UiKit.sdp(ctx, 14f).toFloat(), p.cardBorder, 1)
+            val sz = UiKit.sdp(ctx, 56f)
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = UiKit.sdp(ctx, 16f) }
+        }
+        dateBadge.addView(UiKit.text(ctx, dayShort, 10f, 0xFFFF3B30.toInt(), bold = true))
+        dateBadge.addView(UiKit.text(ctx, dayNum, 24f, if (p.isDark) Color.WHITE else 0xFF111827.toInt(), bold = true, tabular = true))
+        val infoCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        infoCol.addView(UiKit.text(ctx, "${s.prefs.selectedYear} Ertiga ${gen.shortLabel}", 17.5f, p.textPrimary, bold = true, singleLine = true))
+        infoCol.addView(UiKit.text(ctx, "${s.prefs.selectedVariant}  ·  ${s.bt.statusText}", 13f, p.textSecondary, singleLine = true).apply {
+            setPadding(0, UiKit.sdp(ctx, 3f), 0, 0)
+        })
+        bottomCard.addView(dateBadge)
+        bottomCard.addView(infoCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(bottomCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         return col
+    }
+
+    private fun circleShortcut(ctx: Context, p: CarPlayPalette, iconRes: Int, bgColor: Int, label: String, onClick: () -> Unit): LinearLayout =
+        LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            setOnClickListener { onClick() }
+            val sz = UiKit.sdp(ctx, 52f)
+            val circle = FrameLayout(ctx).apply {
+                background = UiKit.ripple(UiKit.roundedBg(bgColor, sz / 2f), true)
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+            val iv = ImageView(ctx).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.WHITE)
+                val pad = UiKit.sdp(ctx, 13f)
+                setPadding(pad, pad, pad, pad)
+            }
+            circle.addView(iv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(circle)
+            addView(UiKit.text(ctx, label, 12.5f, p.textPrimary, bold = true, singleLine = true).apply {
+                setPadding(0, UiKit.sdp(ctx, 7f), 0, 0)
+            })
+        }
+
+    private fun buildLiquidMediaCard(ctx: Context, s: UiState, host: ScreenHost): View {
+        val p = s.palette
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiKit.ripple(UiKit.card(ctx, p, 26f), p.isDark)
+            setPadding(UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 14f), UiKit.sdp(ctx, 18f), UiKit.sdp(ctx, 14f))
+            isClickable = true
+            setOnClickListener { host.navigate("music") }
+        }
+
+        val artSz = UiKit.sdp(ctx, 64f)
+        val artView = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(artSz, artSz).apply { marginEnd = UiKit.sdp(ctx, 16f) }
+            clipToOutline = true
+        }
+        val bmp = s.media.albumArt
+        if (bmp != null) {
+            artView.background = UiKit.roundedBg(p.chipBg, UiKit.sdp(ctx, 14f).toFloat())
+            artView.addView(ImageView(ctx).apply {
+                setImageBitmap(bmp)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        } else {
+            artView.addView(UiKit.squircleIcon(ctx, R.drawable.ic_music, 0xFFFF375F.toInt(), 0xFFFA2D48.toInt(), 64, 0.25f))
+        }
+        card.addView(artView)
+
+        val rightCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        val ctrls = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        ctrls.addView(UiKit.iconCircleButton(ctx, R.drawable.ic_prev, Color.TRANSPARENT, p.textPrimary, p.isDark, 48) { host.onPrevTrack() })
+        ctrls.addView(View(ctx), LinearLayout.LayoutParams(UiKit.sdp(ctx, 18f), 1))
+        ctrls.addView(UiKit.iconCircleButton(ctx, if (s.media.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, Color.TRANSPARENT, p.textPrimary, p.isDark, 56) { host.onPlayPause() })
+        ctrls.addView(View(ctx), LinearLayout.LayoutParams(UiKit.sdp(ctx, 18f), 1))
+        ctrls.addView(UiKit.iconCircleButton(ctx, R.drawable.ic_next, Color.TRANSPARENT, p.textPrimary, p.isDark, 48) { host.onNextTrack() })
+        rightCol.addView(ctrls)
+        if (s.media.title != "No Track Selected") {
+            rightCol.addView(UiKit.text(ctx, s.media.title, 11.5f, p.textSecondary, bold = false, singleLine = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, UiKit.sdp(ctx, 2f), 0, 0)
+            })
+        }
+        card.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        return card
     }
 
     private fun buildMediaFocusLeft(ctx: Context, s: UiState, host: ScreenHost): View {

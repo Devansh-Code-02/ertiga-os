@@ -65,13 +65,20 @@ object UiKit {
         return RippleDrawable(ColorStateList.valueOf(rippleColor), base, base)
     }
 
-    fun card(ctx: Context, p: CarPlayPalette, radiusDp: Float = 22f, alt: Boolean = false): GradientDrawable =
-        roundedBg(
-            fillColor = if (alt) p.cardBgAlt else p.cardBg,
-            radiusPx = sdp(ctx, radiusDp).toFloat(),
-            strokeColor = p.cardBorder,
-            strokeWidthPx = dp(ctx, 1f).coerceAtLeast(1)
-        )
+    fun card(ctx: Context, p: CarPlayPalette, radiusDp: Float = 26f, alt: Boolean = false): GradientDrawable {
+        val base = if (alt) p.cardBgAlt else p.cardBg
+        val r = Color.red(base)
+        val g = Color.green(base)
+        val b = Color.blue(base)
+        val a = Color.alpha(base)
+        val topGlass = Color.argb((a + 18).coerceAtMost(245), (r + if (p.isDark) 20 else 10).coerceAtMost(255), (g + if (p.isDark) 22 else 10).coerceAtMost(255), (b + if (p.isDark) 28 else 12).coerceAtMost(255))
+        val botGlass = Color.argb((a - 14).coerceAtLeast(155), r, g, b)
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(topGlass, botGlass)).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = sdp(ctx, radiusDp).toFloat()
+            setStroke(dp(ctx, 1.2f).coerceAtLeast(1), p.cardBorder)
+        }
+    }
 
     fun text(
         ctx: Context,

@@ -23,6 +23,8 @@ data class BundledWallpaper(
  */
 object WallpaperCatalog {
     val items: List<BundledWallpaper> = listOf(
+        BundledWallpaper("liquid_glass_dark", "Liquid Glass Dark", "Midnight smoked glass ribbon", true, 0xFF1F273A.toInt()),
+        BundledWallpaper("liquid_glass_light", "Liquid Glass Light", "Vibrant crimson-sky ribbon", false, 0xFFFF375F.toInt()),
         BundledWallpaper("carplay_obsidian", "CarPlay Obsidian", "iOS-style silk blue wave", true, 0xFF0A84FF.toInt()),
         BundledWallpaper("carplay_pearl", "CarPlay Pearl", "Bright daylight frost ribbon", false, 0xFFDBEAFE.toInt()),
         BundledWallpaper("carplay_aurora", "Luxury Aurora", "Sapphire & emerald night glow", true, 0xFF0284C7.toInt()),
