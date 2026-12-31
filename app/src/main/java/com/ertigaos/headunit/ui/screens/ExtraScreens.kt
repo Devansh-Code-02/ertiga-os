@@ -178,6 +178,16 @@ object ExtraScreens {
         }
         card.addView(pGrid)
 
+        val sfx = host.getSoundFx()
+        val sfxRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, UiKit.sdp(ctx, 10f), 0, 0) }
+        sfxRow.addView(UiKit.pillButton(ctx, if (sfx.isAmbientPlaying()) "Stop Cabin Rain" else "Cabin Rain Loop", R.drawable.ic_weather, if (sfx.isAmbientPlaying()) p.accentSoft else p.chipBg, if (sfx.isAmbientPlaying()) p.accent else p.textPrimary, p.isDark, 38) {
+            sfx.toggleCabinRain(); host.navigate("audio")
+        }, LinearLayout.LayoutParams(0, UiKit.sdp(ctx, 38f), 1f).apply { marginEnd = UiKit.sdp(ctx, 8f) })
+        sfxRow.addView(UiKit.pillButton(ctx, "Test Startup Chime", R.drawable.ic_music, p.chipBg, p.textPrimary, p.isDark, 38) {
+            sfx.play("startup_ertiga_luxury", 0.9f)
+        }, LinearLayout.LayoutParams(0, UiKit.sdp(ctx, 38f), 1f))
+        card.addView(sfxRow)
+
         card.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(UiKit.pillButton(ctx, if (audio.isMuted()) "Unmute Audio" else "Mute Audio", R.drawable.ic_volume, p.chipBg, p.textPrimary, p.isDark, 44) {

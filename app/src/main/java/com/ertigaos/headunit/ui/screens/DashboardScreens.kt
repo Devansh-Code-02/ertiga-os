@@ -89,6 +89,8 @@ interface ScreenHost {
     fun getLocalTracks(): List<com.ertigaos.headunit.services.LocalTrack>
     fun getPhotoLoader(): com.ertigaos.headunit.services.PhotoLoader
     fun getAudioHelper(): com.ertigaos.headunit.services.AudioManagerHelper
+    fun getSoundFx(): com.ertigaos.headunit.services.SoundFx
+    fun pickHomeCity()
     fun connectObd(address: String, name: String)
     fun disconnectObd()
 }

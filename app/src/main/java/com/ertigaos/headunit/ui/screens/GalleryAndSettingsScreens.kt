@@ -49,9 +49,14 @@ object GalleryAndSettingsScreens {
                 setPadding(0, UiKit.dp(ctx, 6), 0, UiKit.dp(ctx, 14))
             })
         }
-        current.addView(UiKit.pillButton(ctx, "Refresh Now", R.drawable.ic_refresh, p.accent, Color.WHITE, true, 42) {
+        val btnRowW = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        btnRowW.addView(UiKit.pillButton(ctx, "Refresh Now", R.drawable.ic_refresh, p.accent, Color.WHITE, true, 42) {
             host.onRefreshWeather()
+        }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, UiKit.sdp(ctx, 42f)).apply { marginEnd = UiKit.sdp(ctx, 8f) } })
+        btnRowW.addView(UiKit.pillButton(ctx, "City: ${s.prefs.homeCityName}", R.drawable.ic_pin, p.chipBg, p.textPrimary, p.isDark, 42) {
+            host.pickHomeCity()
         })
+        current.addView(btnRowW)
         row.addView(current, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.48f).apply { marginEnd = gap })
 
         val fc = LinearLayout(ctx).apply {
@@ -530,15 +535,31 @@ object GalleryAndSettingsScreens {
                 }
             }
             "wallpaper" -> {
-                detail.addView(secTitle(ctx, p, "Wallpaper & Ertiga Photos"))
-                detail.addView(toggleRow(ctx, p, "Show Real Ertiga Photo Background", if (s.prefs.usePhotoAsBackground) "Enabled" else "Gradient Only") {
+                detail.addView(secTitle(ctx, p, "Wallpaper Studio & Ertiga Photos"))
+                detail.addView(UiKit.text(ctx, "BUNDLED 1920×1080 HD CARPLAY & ERTIGA WALLPAPERS (OFFLINE)", 10.5f, p.accent, bold = true).apply { setPadding(0, 0, 0, UiKit.sdp(ctx, 6f)) })
+                val wpScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+                val wpRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, UiKit.sdp(ctx, 10f)) }
+                com.ertigaos.headunit.data.WallpaperCatalog.items.forEach { wp ->
+                    val sel = s.prefs.selectedWallpaperId == wp.id && s.prefs.customWallpaperPath == null
+                    wpRow.addView(chip(ctx, p, wp.title, sel) {
+                        s.prefs.selectedWallpaperId = wp.id
+                        s.prefs.customWallpaperPath = null
+                        s.prefs.usePhotoAsBackground = true
+                        host.onBackgroundChanged()
+                        host.showToast("Applied ${wp.title}")
+                        host.navigate("settings")
+                    })
+                }
+                wpScroll.addView(wpRow)
+                detail.addView(wpScroll)
+                detail.addView(toggleRow(ctx, p, "Show Wallpaper / Real Ertiga Photo Background", if (s.prefs.usePhotoAsBackground) "Enabled" else "Gradient Only") {
                     s.prefs.usePhotoAsBackground = !s.prefs.usePhotoAsBackground; host.onBackgroundChanged(); host.navigate("settings")
                 })
                 detail.addView(toggleRow(ctx, p, "Auto-Fetch Wikimedia Photos on Wi-Fi", if (s.prefs.autoFetchPhotosWifi) "On" else "Off") {
                     s.prefs.autoFetchPhotosWifi = !s.prefs.autoFetchPhotosWifi; host.navigate("settings")
                 })
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Disk Cache", host.getPhotoCacheInfo()))
-                detail.addView(actionBtn(ctx, p, "Open Ertiga Photo Gallery") { host.navigate("gallery") })
+                detail.addView(actionBtn(ctx, p, "Open Real Ertiga Photo Gallery") { host.navigate("gallery") })
                 detail.addView(actionBtn(ctx, p, "Choose Custom Wallpaper from Storage") { host.onPickCustomWallpaper() })
                 detail.addView(actionBtn(ctx, p, "Clear Cached Photos") { host.onClearPhotoCache() })
             }
@@ -606,7 +627,8 @@ object GalleryAndSettingsScreens {
             }
             "about" -> {
                 detail.addView(secTitle(ctx, p, "About ERtiga OS"))
-                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "2.0.0 Universal (API 24–34+)"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Version", "2.1.0 Deluxe Universal (API 24–34+)"))
+                detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Bundled Pack", "10 HD Wallpapers · 8 WAV Chimes · 90 Cities"))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Detected Platform", s.headUnit.platform))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Display Profile", s.display.label))
                 detail.addView(MediaAndDriveScreens.infoLine(ctx, p, "Memory", host.getSystemMemoryInfo()))

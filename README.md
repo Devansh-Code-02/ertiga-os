@@ -1,9 +1,9 @@
-# ERtiga OS v2.0.0 — Universal CarPlay-Inspired Android Head Unit Interface
+# ERtiga OS v2.1.0 Deluxe Universal — CarPlay-Inspired Android Head Unit Interface
 
-**ERtiga OS** is a native Kotlin Android launcher & dashboard built for the **Maruti Suzuki Ertiga**, engineered to run smoothly on **virtually every aftermarket Android car display** — from budget 1GB–3GB units to flagship 2K QLED and Tesla-style vertical screens!
+**ERtiga OS** is a native Kotlin Android launcher & dashboard built for the **Maruti Suzuki Ertiga**, engineered to run smoothly on **virtually every aftermarket Android car display** — now bundled offline with **10 HD `1920×1080` CarPlay & Ertiga Paint Wallpapers**, **8 Stereo Automotive WAV Chimes & Cabin Rain Loop**, and a **90-City Offline India Database**!
 
-### Direct Download (v2.0.0 Universal)
-- **[Download ErtigaOS-v2.0.0-universal.apk](https://raw.githubusercontent.com/Devansh-Code-02/ertiga-os/main/dist/ErtigaOS-v2.0.0-universal.apk)** *(Android 7.0 – Android 14/15, API 24–34, signed v1/v2/v3)*
+### Direct Download (v2.1.0 Deluxe Universal — ~20.5 MB)
+- **[Download ErtigaOS-v2.1.0-deluxe-universal.apk](https://raw.githubusercontent.com/Devansh-Code-02/ertiga-os/main/dist/ErtigaOS-v2.1.0-deluxe-universal.apk)** *(21,438,402 bytes, Android 7.0 – Android 14/15, API 24–34, signed v2/v3)*
 
 ---
 

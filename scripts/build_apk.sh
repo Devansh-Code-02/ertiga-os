@@ -17,7 +17,7 @@ PLATFORM_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
 GRADLE_LIB="/usr/share/gradle-8.8/lib"
 KOTLIN_STDLIB="$GRADLE_LIB/kotlin-stdlib-1.9.22.jar"
 
-OUT_APK="$DIST_DIR/ErtigaOS-v2.0.0-universal.apk"
+OUT_APK="$DIST_DIR/ErtigaOS-v2.1.0-deluxe-universal.apk"
 KEYSTORE="$ROOT_DIR/keystore/ertigaos-debug.jks"
 
 rm -rf "$BUILD_DIR"
@@ -31,8 +31,8 @@ echo "[1/7] Compiling Android resources with aapt2..."
 echo "[2/7] Linking resources & generating R.java..."
 ASSETS_FLAG=()
 if [ -d "$APP_DIR/assets" ] && [ "$(ls -A "$APP_DIR/assets" 2>/dev/null)" ]; then
-  ASSETS_FLAG=(-A "$APP_DIR/assets")
-  echo "      Bundling offline assets from $APP_DIR/assets"
+  ASSETS_FLAG=(-A "$APP_DIR/assets" -0 .png -0 .wav -0 .jpg)
+  echo "      Bundling offline HD wallpapers, stereo WAV audio & city DB from $APP_DIR/assets"
 fi
 
 "$BUILD_TOOLS/aapt2" link \

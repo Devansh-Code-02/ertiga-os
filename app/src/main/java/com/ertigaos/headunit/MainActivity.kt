@@ -85,6 +85,7 @@ class MainActivity : Activity(), ScreenHost {
     private lateinit var weatherFetcher: WeatherFetcher
     private lateinit var photoLoader: PhotoLoader
     private lateinit var audioHelper: AudioManagerHelper
+    private lateinit var soundFx: com.ertigaos.headunit.services.SoundFx
     private lateinit var obdManager: ObdManager
 
     private lateinit var rootFrame: FrameLayout
@@ -167,8 +168,11 @@ class MainActivity : Activity(), ScreenHost {
         weatherFetcher = WeatherFetcher(prefs)
         weatherState = weatherFetcher.loadCached()
         audioHelper = AudioManagerHelper(this)
+        soundFx = com.ertigaos.headunit.services.SoundFx(this).apply { enabled = prefs.soundEffectsEnabled }
         obdManager = ObdManager(this) { snap ->
+            val wasConnected = obdState.connected
             obdState = snap
+            if (!wasConnected && snap.connected) soundFx.play("obd_connected", 0.85f)
             if (activeScreen == "obd" || activeScreen == "vehicle") {
                 renderScreen(animate = false)
             }
@@ -182,7 +186,7 @@ class MainActivity : Activity(), ScreenHost {
                 val over = limit > 0 && snap.speedKmh != null && snap.speedKmh > limit
                 if (over && (System.currentTimeMillis() - lastOverspeedChimeMs) > 15_000L) {
                     lastOverspeedChimeMs = System.currentTimeMillis()
-                    audioHelper.playOverspeedChime()
+                    soundFx.play("overspeed_chime", 0.9f)
                 }
                 overspeedActive = over
                 updateChrome()
@@ -234,7 +238,10 @@ class MainActivity : Activity(), ScreenHost {
         updateChrome()
         renderScreen(animate = false)
 
-        if (prefs.showStartupSplash) showStartupSplashOverlay()
+        if (prefs.showStartupSplash) {
+            soundFx.play("startup_ertiga_luxury", 0.72f)
+            showStartupSplashOverlay()
+        }
 
         if (!locationTracker.hasLocationPermission() && prefs.cachedWeatherJson.isNullOrEmpty()) {
             handler.postDelayed({ showPermissionRationaleIfNeeded() }, 900L)
@@ -396,9 +403,22 @@ class MainActivity : Activity(), ScreenHost {
         }
         val photo = ErtigaPhotoCatalog.findById(prefs.selectedPhotoId)
             ?: ErtigaPhotoCatalog.forGeneration(prefs.selectedGenId).first()
-        photoLoader.load(photo, 1280, allowNetwork = prefs.autoFetchPhotosWifi) { bmp, _ ->
-            bgImageView.setImageBitmap(bmp)
-            bgScrimView.setBackgroundColor(if (bmp != null) palette.photoScrim else Color.TRANSPARENT)
+        val wp = com.ertigaos.headunit.data.WallpaperCatalog.find(prefs.selectedWallpaperId)
+            ?: com.ertigaos.headunit.data.WallpaperCatalog.items.first()
+        // Show crisp offline 1920x1080 CarPlay/Ertiga wallpaper immediately while checking for real Ertiga photo
+        com.ertigaos.headunit.data.WallpaperCatalog.loadAsync(this, wp, 1280) { wpBmp ->
+            if (wpBmp != null) {
+                bgImageView.setImageBitmap(wpBmp)
+                bgScrimView.setBackgroundColor(if (palette.isDark) 0x42000000 else 0x26FFFFFF)
+            }
+        }
+        if (photoLoader.isAvailableLocally(photo) || prefs.autoFetchPhotosWifi) {
+            photoLoader.load(photo, 1280, allowNetwork = prefs.autoFetchPhotosWifi) { bmp, _ ->
+                if (bmp != null) {
+                    bgImageView.setImageBitmap(bmp)
+                    bgScrimView.setBackgroundColor(palette.photoScrim)
+                }
+            }
         }
     }
 
@@ -495,6 +515,7 @@ class MainActivity : Activity(), ScreenHost {
         weatherFetcher.shutdown()
         photoLoader.shutdown()
         audioHelper.release()
+        soundFx.release()
         obdManager.shutdown()
     }
 
@@ -726,6 +747,7 @@ class MainActivity : Activity(), ScreenHost {
         val start = (arr.length() - 30).coerceAtLeast(0)
         for (i in start until arr.length()) trimmed.put(arr.get(i))
         prefs.tripHistoryJson = trimmed.toString()
+        soundFx.play("trip_saved", 0.85f)
         showToast("Trip saved to history")
         navigate("utilities")
     }
@@ -738,6 +760,7 @@ class MainActivity : Activity(), ScreenHost {
         prefs.parkedLat = gpsState.latitude
         prefs.parkedLon = gpsState.longitude
         prefs.parkedTimeMs = System.currentTimeMillis()
+        soundFx.play("park_saved", 0.85f)
         showToast("Parked spot saved!")
         navigate("utilities")
     }
@@ -758,9 +781,9 @@ class MainActivity : Activity(), ScreenHost {
     override fun onRefreshWeather() {
         lastWeatherAttemptMs = System.currentTimeMillis()
         weatherFetcher.fetch(
-            lat = if (gpsState.hasFix) gpsState.latitude else null,
-            lon = if (gpsState.hasFix) gpsState.longitude else null,
-            locationName = "Current GPS Location"
+            lat = if (gpsState.hasFix) gpsState.latitude else prefs.homeCityLat,
+            lon = if (gpsState.hasFix) gpsState.longitude else prefs.homeCityLon,
+            locationName = if (gpsState.hasFix) "Current GPS Location" else prefs.homeCityName
         ) { snap ->
             handler.post {
                 weatherState = snap
@@ -917,6 +940,25 @@ class MainActivity : Activity(), ScreenHost {
     override fun getLocalTracks(): List<LocalTrack> = musicCtrl.getTracks()
     override fun getPhotoLoader(): PhotoLoader = photoLoader
     override fun getAudioHelper(): AudioManagerHelper = audioHelper
+    override fun getSoundFx(): com.ertigaos.headunit.services.SoundFx = soundFx
+
+    override fun pickHomeCity() {
+        val cities = com.ertigaos.headunit.data.IndiaCities.list(this)
+        val names = cities.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Select Home City (Offline DB)")
+            .setItems(names) { _, which ->
+                val c = cities[which]
+                prefs.homeCityName = c.name
+                prefs.homeCityLat = c.lat
+                prefs.homeCityLon = c.lon
+                showToast("Home city set to ${c.name}")
+                onRefreshWeather()
+                navigate("weather")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 
     override fun connectObd(address: String, name: String) {
         prefs.obdAddress = address

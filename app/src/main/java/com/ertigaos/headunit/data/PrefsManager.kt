@@ -184,4 +184,25 @@ class PrefsManager(context: Context) {
     var dockSlot3: String
         get() = prefs.getString("dock_s3", "phone") ?: "phone"
         set(v) = prefs.edit().putString("dock_s3", v).apply()
+
+    // Bundled HD CarPlay / Ertiga wallpapers & automotive sound pack (v2.1.0)
+    var selectedWallpaperId: String
+        get() = prefs.getString("bundled_wp_id", "carplay_obsidian") ?: "carplay_obsidian"
+        set(v) = prefs.edit().putString("bundled_wp_id", v).apply()
+
+    var soundEffectsEnabled: Boolean
+        get() = prefs.getBoolean("sfx_enabled", true)
+        set(v) = prefs.edit().putBoolean("sfx_enabled", v).apply()
+
+    var homeCityName: String
+        get() = prefs.getString("home_city_name", "New Delhi") ?: "New Delhi"
+        set(v) = prefs.edit().putString("home_city_name", v).apply()
+
+    var homeCityLat: Double
+        get() = java.lang.Double.longBitsToDouble(prefs.getLong("home_city_lat", java.lang.Double.doubleToRawLongBits(28.6139)))
+        set(v) = prefs.edit().putLong("home_city_lat", java.lang.Double.doubleToRawLongBits(v)).apply()
+
+    var homeCityLon: Double
+        get() = java.lang.Double.longBitsToDouble(prefs.getLong("home_city_lon", java.lang.Double.doubleToRawLongBits(77.2090)))
+        set(v) = prefs.edit().putLong("home_city_lon", java.lang.Double.doubleToRawLongBits(v)).apply()
 }
