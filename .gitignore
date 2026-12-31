@@ -1,0 +1,9 @@
+build_offline/
+.gradle/
+build/
+app/build/
+local.properties
+keystore/
+*.iml
+.idea/
+.DS_Store

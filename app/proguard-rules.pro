@@ -1,0 +1,3 @@
+-keep class com.ertigaos.headunit.** { *; }
+-dontwarn kotlin.**
+-dontwarn android.bluetooth.**

@@ -1,0 +1,198 @@
+package com.ertigaos.headunit.ui
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.ertigaos.headunit.theme.CarPlayPalette
+
+/**
+ * Apple CarPlay-inspired lightweight native UI primitives.
+ * Uses pure Android Framework drawables for fast startup & low RAM on TS7 2GB/3GB units.
+ */
+object UiKit {
+
+    fun dp(ctx: Context, value: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, ctx.resources.displayMetrics).toInt()
+
+    fun dp(ctx: Context, value: Int): Int = dp(ctx, value.toFloat())
+
+    fun roundedBg(
+        fillColor: Int,
+        radiusPx: Float,
+        strokeColor: Int = Color.TRANSPARENT,
+        strokeWidthPx: Int = 0
+    ): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = radiusPx
+        setColor(fillColor)
+        if (strokeWidthPx > 0 && strokeColor != Color.TRANSPARENT) {
+            setStroke(strokeWidthPx, strokeColor)
+        }
+    }
+
+    fun gradientBg(
+        topColor: Int,
+        bottomColor: Int,
+        radiusPx: Float = 0f,
+        strokeColor: Int = Color.TRANSPARENT,
+        strokeWidthPx: Int = 0,
+        orientation: GradientDrawable.Orientation = GradientDrawable.Orientation.TL_BR
+    ): GradientDrawable = GradientDrawable(orientation, intArrayOf(topColor, bottomColor)).apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = radiusPx
+        if (strokeWidthPx > 0 && strokeColor != Color.TRANSPARENT) {
+            setStroke(strokeWidthPx, strokeColor)
+        }
+    }
+
+    fun ripple(base: GradientDrawable, isDark: Boolean): RippleDrawable {
+        val rippleColor = if (isDark) 0x36FFFFFF else 0x22000000
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), base, base)
+    }
+
+    fun card(ctx: Context, p: CarPlayPalette, radiusDp: Float = 22f, alt: Boolean = false): GradientDrawable =
+        roundedBg(
+            fillColor = if (alt) p.cardBgAlt else p.cardBg,
+            radiusPx = dp(ctx, radiusDp).toFloat(),
+            strokeColor = p.cardBorder,
+            strokeWidthPx = dp(ctx, 1f).coerceAtLeast(1)
+        )
+
+    fun text(
+        ctx: Context,
+        value: String,
+        sizeSp: Float,
+        color: Int,
+        bold: Boolean = false,
+        tabular: Boolean = false,
+        singleLine: Boolean = false
+    ): TextView = TextView(ctx).apply {
+        text = value
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextColor(color)
+        typeface = Typeface.create(
+            if (bold) "sans-serif-medium" else "sans-serif",
+            if (bold) Typeface.BOLD else Typeface.NORMAL
+        )
+        if (tabular) fontFeatureSettings = "tnum"
+        if (singleLine) {
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        includeFontPadding = false
+    }
+
+    /** Crisp Apple CarPlay-style squircle app icon with gradient background & centered vector glyph. */
+    fun squircleIcon(
+        ctx: Context,
+        iconRes: Int,
+        topColor: Int,
+        bottomColor: Int,
+        sizeDp: Int,
+        iconInsetRatio: Float = 0.24f,
+        glyphTint: Int = Color.WHITE
+    ): FrameLayout {
+        val px = dp(ctx, sizeDp)
+        val radius = px * 0.24f
+        val box = FrameLayout(ctx).apply {
+            background = ripple(
+                gradientBg(topColor, bottomColor, radius, 0x30FFFFFF, 1),
+                isDark = true
+            )
+            layoutParams = LinearLayout.LayoutParams(px, px)
+            clipToOutline = true
+        }
+        val iv = ImageView(ctx).apply {
+            setImageResource(iconRes)
+            setColorFilter(glyphTint)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val pad = (px * iconInsetRatio).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        box.addView(iv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        return box
+    }
+
+    fun pillButton(
+        ctx: Context,
+        label: String,
+        iconRes: Int?,
+        bgColor: Int,
+        fgColor: Int,
+        isDark: Boolean,
+        heightDp: Int = 44,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val h = dp(ctx, heightDp)
+        val btn = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(ctx, 14), 0, dp(ctx, 16), 0)
+            background = ripple(roundedBg(bgColor, h / 2f, if (isDark) 0x1FFFFFFF else 0x14000000, 1), isDark)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        if (iconRes != null) {
+            val iv = ImageView(ctx).apply {
+                setImageResource(iconRes)
+                setColorFilter(fgColor)
+                val sz = dp(ctx, 18)
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                    marginEnd = dp(ctx, 7)
+                }
+            }
+            btn.addView(iv)
+        }
+        val tv = text(ctx, label, 13.5f, fgColor, bold = true, singleLine = true)
+        btn.addView(tv)
+        return btn
+    }
+
+    fun iconCircleButton(
+        ctx: Context,
+        iconRes: Int,
+        bgColor: Int,
+        fgColor: Int,
+        isDark: Boolean,
+        sizeDp: Int = 46,
+        onClick: () -> Unit
+    ): FrameLayout {
+        val px = dp(ctx, sizeDp)
+        val fl = FrameLayout(ctx).apply {
+            background = ripple(roundedBg(bgColor, px / 2f), isDark)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val iv = ImageView(ctx).apply {
+            setImageResource(iconRes)
+            setColorFilter(fgColor)
+            val pad = (px * 0.25f).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        fl.addView(iv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        return fl
+    }
+
+    fun statusDot(ctx: Context, color: Int, sizeDp: Int = 8): View = View(ctx).apply {
+        val px = dp(ctx, sizeDp)
+        layoutParams = LinearLayout.LayoutParams(px, px)
+        background = roundedBg(color, px / 2f)
+    }
+
+    fun dividerH(ctx: Context, color: Int): View = View(ctx).apply {
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1).coerceAtLeast(1))
+        setBackgroundColor(color)
+    }
+}

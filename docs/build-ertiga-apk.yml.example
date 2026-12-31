@@ -1,0 +1,63 @@
+name: Build ERtiga OS APK (with Real Ertiga Photos)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'scripts/**'
+      - '.github/workflows/build-ertiga-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download 24 real CC/PD Maruti Suzuki Ertiga photos from Wikimedia Commons
+        run: |
+          python3 scripts/fetch_ertiga_photos.py || echo "Warning: some photos could not be fetched"
+          ls -lh app/src/main/assets/ertiga_photos/ || true
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build & sign APK via Gradle
+        run: |
+          gradle --no-daemon :app:assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ErtigaOS-v1.0.0-offline-photos.apk
+          ls -lh dist/ErtigaOS-v1.0.0-offline-photos.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ErtigaOS-APK-with-Real-Photos
+          path: dist/ErtigaOS-v1.0.0-offline-photos.apk
+
+      - name: Attach APK to GitHub Release (latest-photos)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-photos
+          name: ERtiga OS v1.0.0 (Bundled Real Ertiga Photos)
+          body: |
+            Automated build containing all available verified CC-licensed / Public Domain Maruti Suzuki Ertiga photographs from Wikimedia Commons embedded offline inside the APK.
+          files: dist/ErtigaOS-v1.0.0-offline-photos.apk

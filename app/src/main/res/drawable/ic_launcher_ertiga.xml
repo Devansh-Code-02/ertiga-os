@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded CarPlay dark squircle backdrop -->
+    <path
+        android:fillColor="#0E172A"
+        android:pathData="M24,6 L84,6 C94,6 102,14 102,24 L102,84 C102,94 94,102 84,102 L24,102 C14,102 6,94 6,84 L6,24 C6,14 14,6 24,6 Z" />
+    <!-- Subtle inner highlight ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#38BDF8"
+        android:strokeAlpha="0.35"
+        android:strokeWidth="2.5"
+        android:pathData="M25,11 L83,11 C91,11 97,17 97,25 L97,83 C97,91 91,97 83,97 L25,97 C17,97 11,91 11,83 L11,25 C11,17 17,11 25,11 Z" />
+    <!-- Stylized automotive E emblem / horizon arc -->
+    <path
+        android:fillColor="#0A84FF"
+        android:pathData="M26,33 L82,33 L78,43 L38,43 L36,49 L71,49 L68,58 L36,58 L34,65 L78,65 L74,75 L22,75 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M28,28 L85,28 L83,31 L27,31 Z" />
+</vector>
